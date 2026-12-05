@@ -1,0 +1,260 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { Batch, BidCreate, BuyerBid, IncomingBid } from "../types";
+import { File as ExpoFile } from "expo-file-system";
+
+const TOKEN_KEY = "auth_token";
+
+// Άλλαξέ το με το τοπικό IP του Mac σου (π.χ. http://192.168.1.50:8000) όταν τρέχεις σε κινητό / iOS simulator
+export const API_BASE_URL = "http://192.168.1.85:8000";
+
+export async function setToken(token: string) {
+  await AsyncStorage.setItem(TOKEN_KEY, token);
+}
+
+export async function getToken(): Promise<string | null> {
+  return AsyncStorage.getItem(TOKEN_KEY);
+}
+
+export async function clearToken() {
+  await AsyncStorage.removeItem(TOKEN_KEY);
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = await getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text();
+    throw new Error(errBody || `Request failed (${res.status})`);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  async login(email: string, password: string) {
+    const token = await getToken();
+    void token;
+    const form = new URLSearchParams();
+    form.append("username", email);
+    form.append("password", password);
+
+    const res = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+
+    if (!res.ok) {
+      throw new Error("Λάθος email ή κωδικός");
+    }
+
+    const data = await res.json();
+    await setToken(data.access_token);
+    return data;
+  },
+
+  updateFarm(
+    farmId: number,
+    payload: {
+      name?: string;
+      region?: string;
+      municipality?: string | null;
+      altitude_m?: number | null;
+      certifications?: string | null;
+      hub_name?: string | null;
+    }
+  ) {
+    return request<any>(`/farms/${farmId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async register(payload: {
+    email: string;
+    password: string;
+    full_name: string;
+    phone?: string;
+    business_name?: string;
+    region?: string;
+    avatar_url?: string;
+  }) {
+    const data = await request<{ access_token: string; user: any }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    await setToken(data.access_token);
+    return data;
+  },
+
+  getMyBids: async () => {
+    return request<BuyerBid[]>("/buyers/me/bids");
+  },
+
+  cancelBid: async (bidId: number) => {
+    return request<BuyerBid>(`/bids/${bidId}/cancel`, {
+      method: "POST",
+    });
+  },
+
+  getIncomingBids: async () => {
+    return request<IncomingBid[]>("/farmers/me/bids");
+  },
+
+  acceptBid: async (bidId: number) => {
+    return request<IncomingBid>(`/bids/${bidId}/accept`, {
+      method: "POST",
+    });
+  },
+
+  rejectBid: async (bidId: number) => {
+    return request<IncomingBid>(`/bids/${bidId}/reject`, {
+      method: "POST",
+    });
+  },
+
+  getMe() {
+    return request<any>("/profile/me");
+  },
+
+  async uploadAvatar(file: { uri: string; name: string; type: string }) {
+    const token = await getToken();
+    const formData = new FormData();
+
+    // React Native fetch χρειάζεται αυτό το αντικείμενο αρχείου.
+    formData.append("file", new ExpoFile(file.uri));
+
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${API_BASE_URL}/profile/me/avatar`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      throw new Error(errBody || `Upload failed (${res.status})`);
+    }
+
+    return (await res.json()) as { avatar_url: string };
+  },
+
+  updateMe(payload: Record<string, any>) {
+    return request<any>("/profile/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createFarm(payload: {
+    name: string;
+    region: string;
+    municipality?: string;
+    altitude_m?: number | null;
+    certifications?: string;
+    hub_name?: string;
+  }) {
+    return request<any>("/farms", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteFarmProduct(farmId: number, productId: number) {
+      const token = await getToken();
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const res = await fetch(`${API_BASE_URL}/farms/${farmId}/products/${productId}`, {
+        method: "DELETE",
+        headers,
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(errBody || `Request failed (${res.status})`);
+      }
+    },
+
+  addFarmProductsBulk(farmId: number, products: { name: string; description?: string }[]) {
+    return request<any>(`/farms/${farmId}/products/bulk`, {
+      method: "POST",
+      body: JSON.stringify(products),
+    });
+  },
+
+  getFarmerProfile(farmerId: number) {
+    return request<any>(`/farmers/${farmerId}`);
+  },
+
+  searchCatalog(params: {
+    q?: string;
+    region?: string;
+    min_altitude_m?: number;
+    max_altitude_m?: number;
+  }) {
+    const search = new URLSearchParams();
+    if (params.q) search.set("q", params.q);
+    if (params.region) search.set("region", params.region);
+    if (params.min_altitude_m !== undefined) search.set("min_altitude_m", String(params.min_altitude_m));
+    if (params.max_altitude_m !== undefined) search.set("max_altitude_m", String(params.max_altitude_m));
+    const qs = search.toString();
+    return request<any[]>(`/catalog${qs ? `?${qs}` : ""}`);
+  },
+
+  getBatches: async (params?: { q?: string; region?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.q) query.append("q", params.q);
+    if (params?.region) query.append("region", params.region);
+    const qs = query.toString() ? `?${query.toString()}` : "";
+    return request<Batch[]>(`/batches${qs}`);
+  },
+
+  getBatch: async (batchId: number) => {
+    return request<Batch>(`/batches/${batchId}`);
+  },
+
+  createBid: async (batchId: number, payload: BidCreate) => {
+    return request(`/batches/${batchId}/bids`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createBatch: async (payload: {
+    farm_id: number;
+    product_id?: number | null;
+    product_name: string;
+    variety?: string | null;
+    quality_grade?: "GRADE_A" | "GRADE_B";
+    packaging_type: "CARTON" | "CRATE" | "SACK";
+    total_quantity_kg: number;
+    min_order_kg: number;
+    starting_price_per_kg: number;
+    harvest_date: string;
+  }) => {
+    return request<Batch>("/batches", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+};

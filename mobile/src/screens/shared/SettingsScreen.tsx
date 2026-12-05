@@ -1,0 +1,205 @@
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { User } from "../../types";
+import { useLanguage } from "../../i18n/LanguageContext";
+import { useLayoutEffect } from "react";
+import { useNavigation } from "@react-navigation/native";
+
+interface SettingsScreenProps {
+  user: User;
+  onLogout: () => void | Promise<void>;
+  onOpenSavedFarmers: () => void;
+}
+export default function SettingsScreen({
+  user,
+  onLogout,
+  onOpenSavedFarmers,
+}: SettingsScreenProps) {
+  const { language, changeLanguage, t } = useLanguage();
+
+  const navigation = useNavigation();
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: t("settings") });
+  }, [navigation, t]);
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.headerCard}>
+        <View style={styles.avatarCircle}>
+          <Ionicons name="person-outline" size={22} color="#15803d" />
+        </View>
+        <Text style={styles.name}>{user.full_name}</Text>
+      </View>
+
+      <View style={styles.menuList}>
+        <Pressable
+          style={styles.menuRow}
+          onPress={onOpenSavedFarmers}
+          accessibilityRole="button"
+          accessibilityLabel={t("savedFarmers")}
+        >
+          <View style={styles.menuRowLeft}>
+            <Ionicons name="heart-outline" size={20} color="#15803d" />
+            <Text style={styles.menuText}>{t("savedFarmers")}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
+        </Pressable>
+
+        <View style={styles.languageRow}>
+          <View style={styles.menuRowLeft}>
+            <Ionicons name="language-outline" size={20} color="#15803d" />
+            <Text style={styles.menuText}>{t("language")}</Text>
+          </View>
+
+          <View style={styles.languageOptions}>
+            <Pressable
+              style={[
+                styles.languageButton,
+                language === "el" && styles.languageButtonSelected,
+              ]}
+              onPress={() => void changeLanguage("el")}
+              accessibilityRole="button"
+              accessibilityState={{ selected: language === "el" }}
+              accessibilityLabel={t("greek")}
+            >
+              <Text
+                style={[
+                  styles.languageButtonText,
+                  language === "el" && styles.languageButtonTextSelected,
+                ]}
+              >
+                Ελληνικά
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={[
+                styles.languageButton,
+                language === "en" && styles.languageButtonSelected,
+              ]}
+              onPress={() => void changeLanguage("en")}
+              accessibilityRole="button"
+              accessibilityState={{ selected: language === "en" }}
+              accessibilityLabel={t("english")}
+            >
+              <Text
+                style={[
+                  styles.languageButtonText,
+                  language === "en" && styles.languageButtonTextSelected,
+                ]}
+              >
+                English
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <Pressable
+          style={styles.menuRow}
+          onPress={onLogout}
+          accessibilityRole="button"
+          accessibilityLabel={t("logout")}
+        >
+          <View style={styles.menuRowLeft}>
+            <Ionicons name="log-out-outline" size={20} color="#b91c1c" />
+            <Text style={styles.logoutText}>{t("logout")}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#ffffff",
+  },
+  headerCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f3f4f6",
+  },
+  avatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#dcfce7",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  name: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#111827",
+  },
+  menuList: {
+    paddingTop: 4,
+  },
+  languageRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f3f4f6",
+  },
+  menuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f3f4f6",
+    backgroundColor: "#ffffff",
+  },
+  menuRowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  menuText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#111827",
+  },
+  languageOptions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  languageButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    backgroundColor: "#ffffff",
+  },
+  languageButtonSelected: {
+    borderColor: "#15803d",
+    backgroundColor: "#dcfce7",
+  },
+  languageButtonText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#4b5563",
+  },
+  languageButtonTextSelected: {
+    color: "#15803d",
+  },
+  logoutText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#b91c1c",
+  },
+});

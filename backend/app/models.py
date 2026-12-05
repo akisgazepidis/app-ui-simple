@@ -1,0 +1,211 @@
+import enum
+from datetime import date, datetime
+from decimal import Decimal
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+class UserRole(str, enum.Enum):
+    FARMER = "FARMER"
+    BUYER = "BUYER"
+
+
+class PackagingType(str, enum.Enum):
+    CARTON = "CARTON"   # Χαρτοκιβώτιο
+    CRATE = "CRATE"     # Τελάρο
+    SACK = "SACK"       # Σάκος
+
+
+class QualityGrade(str, enum.Enum):
+    GRADE_A = "GRADE_A"
+    GRADE_B = "GRADE_B"
+
+
+class BatchStatus(str, enum.Enum):
+    OPEN = "OPEN"
+    SOLD_OUT = "SOLD_OUT"
+    CLOSED = "CLOSED"
+
+
+class BidStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class OrderStatus(str, enum.Enum):
+    ESCROW_LOCKED = "ESCROW_LOCKED"
+    IN_TRANSIT = "IN_TRANSIT"
+    DELIVERED = "DELIVERED"
+    DISPUTED = "DISPUTED"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class ShipmentStatus(str, enum.Enum):
+    PENDING_DROPOFF = "PENDING_DROPOFF"
+    DROPPED_OFF = "DROPPED_OFF"
+    OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
+    DELIVERED = "DELIVERED"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    OUTBID = "OUTBID"
+    CANCELLED = "CANCELLED"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(
+        String(255), unique=True, index=True, nullable=False
+    )
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    role: Mapped[UserRole] = mapped_column(Enum(UserRole), nullable=False)
+    farmer_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+    )
+    business_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    vat_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    region: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    onboarding_completed: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    farms: Mapped[list["Farm"]] = relationship(back_populates="owner")
+    bids: Mapped[list["Bid"]] = relationship(back_populates="buyer")
+    orders: Mapped[list["Order"]] = relationship(back_populates="buyer")
+
+
+class Farm(Base):
+    __tablename__ = "farms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    region: Mapped[str] = mapped_column(String(100), nullable=False)
+    municipality: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    altitude_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    certifications: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hub_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    owner: Mapped["User"] = relationship(back_populates="farms")
+    products: Mapped[list["Product"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    batches: Mapped[list["HarvestBatch"]] = relationship(back_populates="farm")
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    farm_id: Mapped[int] = mapped_column(ForeignKey("farms.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    farm: Mapped["Farm"] = relationship(back_populates="products")
+    batches: Mapped[list["HarvestBatch"]] = relationship(back_populates="product")
+
+
+class HarvestBatch(Base):
+    __tablename__ = "harvest_batches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    farm_id: Mapped[int] = mapped_column(ForeignKey("farms.id"), nullable=False)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    variety: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    quality_grade: Mapped[QualityGrade] = mapped_column(Enum(QualityGrade), default=QualityGrade.GRADE_A)
+    packaging_type: Mapped[PackagingType] = mapped_column(Enum(PackagingType), nullable=False)
+    total_quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    remaining_quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    min_order_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    starting_price_per_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    harvest_date: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[BatchStatus] = mapped_column(Enum(BatchStatus), default=BatchStatus.OPEN, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    farm: Mapped["Farm"] = relationship(back_populates="batches")
+    product: Mapped["Product | None"] = relationship(back_populates="batches")
+    bids: Mapped[list["Bid"]] = relationship(back_populates="batch")
+    orders: Mapped[list["Order"]] = relationship(back_populates="batch")
+
+
+class Bid(Base):
+    __tablename__ = "bids"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("harvest_batches.id"), nullable=False)
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    offered_price_per_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    status: Mapped[BidStatus] = mapped_column(Enum(BidStatus), default=BidStatus.PENDING, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    batch: Mapped["HarvestBatch"] = relationship(back_populates="bids")
+    buyer: Mapped["User"] = relationship(back_populates="bids")
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("harvest_batches.id"), nullable=False)
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    bid_id: Mapped[int | None] = mapped_column(ForeignKey("bids.id"), nullable=True)
+    quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    unit_price_per_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    subtotal_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    commission_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    shipping_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    status: Mapped[OrderStatus] = mapped_column(Enum(OrderStatus), default=OrderStatus.ESCROW_LOCKED, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    batch: Mapped["HarvestBatch"] = relationship(back_populates="orders")
+    buyer: Mapped["User"] = relationship(back_populates="orders")
+    shipment: Mapped["Shipment | None"] = relationship(back_populates="order", uselist=False)
+
+
+class Shipment(Base):
+    __tablename__ = "shipments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False)
+    tracking_token: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    status: Mapped[ShipmentStatus] = mapped_column(
+        Enum(ShipmentStatus), default=ShipmentStatus.PENDING_DROPOFF, nullable=False
+    )
+    dropoff_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dropoff_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivery_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    delivery_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    order: Mapped["Order"] = relationship(back_populates="shipment")

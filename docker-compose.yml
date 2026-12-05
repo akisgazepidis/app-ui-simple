@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: farm_b2b_db
+    environment:
+      POSTGRES_USER: farm_user
+      POSTGRES_PASSWORD: farm_password
+      POSTGRES_DB: farm_b2b
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: farm_b2b_s3
+    command: server -s3 -dir=/data
+    ports:
+      - "9000:8333"
+      - "9001:8888"
+    volumes:
+      - s3data:/data
+
+  backend:
+    build:
+      context: .
+      dockerfile: ./backend/Dockerfile
+    container_name: farm_b2b_api
+    command: poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://farm_user:farm_password@db:5432/farm_b2b
+      SEAWEEDFS_ENDPOINT: http://seaweedfs:8333
+      SEAWEEDFS_ACCESS_KEY: seaweedfs_admin
+      SEAWEEDFS_SECRET_KEY: seaweedfs_password
+      SEAWEEDFS_BUCKET: farm-evidence
+      SEAWEEDFS_AVATAR_BUCKET: farmer-avatars
+      PUBLIC_API_BASE_URL: http://192.168.1.85:8000
+    volumes:
+      - ./backend:/app
+      - ./pyproject.toml:/app/pyproject.toml
+      - ./poetry.lock:/app/poetry.lock
+    depends_on:
+      - db
+      - seaweedfs
+
+volumes:
+  pgdata:
+  s3data:

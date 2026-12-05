@@ -1,0 +1,34 @@
+[tool.poetry]
+name = "root-2-table"
+version = "0.1.0"
+description = "Root2Table B2B marketplace MVP backend"
+authors = ["Akis Gazepidis <akisgazepidis@gmail.com>"]
+readme = "README.md"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+pydantic = {extras = ["email"], version = "^2.14.4"}
+fastapi = "^0.143.0"
+uvicorn = "^0.54.0"
+sqlalchemy = "^2.0.0"
+psycopg2-binary = "^2.9.9"
+boto3 = "^1.35.0"
+python-jose = { extras = ["cryptography"], version = "^3.3.0" }
+passlib = { extras = ["bcrypt"], version = "^1.7.4" }
+qrcode = { extras = ["pil"], version = "^8.0" }
+python-dotenv = "^1.2.4"
+loguru = "^0.7.3"
+psycopg = {extras = ["binary"], version = "^3.3.9"}
+python-multipart = "^0.0.34"
+pytest = "^9.2.0"
+pillow = "^13.0.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.1.1"
+pytest-cov = "^6.2.1"
+ipykernel = "^7.4.0"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
