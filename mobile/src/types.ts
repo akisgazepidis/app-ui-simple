@@ -19,6 +19,7 @@ export interface Product {
   id: number;
   farm_id: number;
   name: string;
+  variety?: string | null;
   description?: string | null;
   created_at: string;
 }

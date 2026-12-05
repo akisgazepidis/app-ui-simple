@@ -32,7 +32,6 @@ export default function AddBatchScreen({
   const [minOrderKg, setMinOrderKg] = useState("");
   const [startingPricePerKg, setStartingPricePerKg] = useState("");
   const [harvestDate, setHarvestDate] = useState(todayIso);
-  const [variety, setVariety] = useState("");
   const [packagingType, setPackagingType] =
     useState<PackagingType>("CRATE");
   const [submitting, setSubmitting] = useState(false);
@@ -85,7 +84,7 @@ export default function AddBatchScreen({
         farm_id: farmId,
         product_id: product.id,
         product_name: product.name,
-        variety: variety.trim() || null,
+        variety: product.variety ?? null,
         quality_grade: "GRADE_A",
         packaging_type: packagingType,
         total_quantity_kg: quantity,
@@ -153,15 +152,7 @@ export default function AddBatchScreen({
           value={minOrderKg}
           onChangeText={setMinOrderKg}
           keyboardType="decimal-pad"
-        />
-
-        <Text style={styles.label}>{t("varietyOptional")}</Text>
-        <TextInput
-          style={styles.input}
-          placeholder={t("varietyExample")}
-          value={variety}
-          onChangeText={setVariety}
-        />
+        /><Text style={styles.label}>{t("varietyOptional")}</Text>
 
         <Text style={styles.label}>{t("packaging")}</Text>
         <View style={styles.pillsRow}>
@@ -282,5 +273,49 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.6,
+  },
+  varietyTrigger: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: "#ffffff",
+  },
+  varietyTriggerText: {
+    fontSize: 14,
+    color: "#111827",
+  },
+  varietyArrow: {
+    fontSize: 11,
+    color: "#4b5563",
+  },
+  varietyMenu: {
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 10,
+    backgroundColor: "#ffffff",
+    overflow: "hidden",
+  },
+  varietyList: {
+    maxHeight: 180,
+  },
+  varietyOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  varietyOptionSelected: {
+    backgroundColor: "#dcfce7",
+  },
+  varietyOptionText: {
+    fontSize: 14,
+    color: "#111827",
+  },
+  varietyOptionTextSelected: {
+    color: "#15803d",
+    fontWeight: "700",
   },
 });

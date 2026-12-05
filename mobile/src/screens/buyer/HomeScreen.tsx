@@ -18,7 +18,7 @@ import {
   EarthCategory,
 } from "../../data/earthProductCategories";
 import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
-import { Batch, CatalogSearchItem, User } from "../../types";
+import type { Batch, CatalogSearchItem, FarmerProfile, User } from "../../types";
 import {
   useLanguage,
   type TranslationKey,
@@ -28,6 +28,7 @@ import {
   toggleSavedFarmer,
 } from "./MyFarmersScreen";
 
+
 interface BuyerCatalogScreenProps {
   user: User;
   onSelectProduct: (item: CatalogSearchItem) => void;
@@ -36,6 +37,7 @@ interface BuyerCatalogScreenProps {
   onOpenProfile?: () => void;
   onLogout: () => void | Promise<void>;
   onActivateFarmer?: () => void;
+  onSelectCategory?: (category: EarthCategory) => void;
 }
 
 const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
@@ -70,6 +72,7 @@ export default function BuyerCatalogScreen({
   onSelectFarmer,
   onLogout,
   onActivateFarmer,
+  onSelectCategory,
 }: BuyerCatalogScreenProps) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -108,13 +111,25 @@ export default function BuyerCatalogScreen({
       setLoading(true);
 
       try {
-        const [results, batchResults] = await Promise.all([
+        const farmerProfilePromise: Promise<FarmerProfile | null> =
+          user.farmer_enabled
+            ? api.getFarmerProfile(user.id)
+            : Promise.resolve(null);
+
+        const [results, batchResults, farmerProfile] = await Promise.all([
           api.searchCatalog({ q: targetQ || undefined }),
           api.getBatches({ q: targetQ || undefined }),
+          farmerProfilePromise,
         ]);
 
+        const ownFarmIds = new Set(
+          (farmerProfile?.farms ?? []).map((farm) => farm.id)
+        );
+
         setItems(results);
-        setBatches(batchResults);
+        setBatches(
+          batchResults.filter((batch) => !ownFarmIds.has(batch.farm_id))
+        );
 
         if (!targetQ) {
           setAllCatalogItems(results);
@@ -125,7 +140,7 @@ export default function BuyerCatalogScreen({
         setLoading(false);
       }
     },
-    [t]
+    [t, user.farmer_enabled, user.id]
   );
 
   useEffect(() => {
@@ -322,7 +337,13 @@ export default function BuyerCatalogScreen({
               <Pressable
                 key={category}
                 style={[styles.productPill, active && styles.productPillActive]}
-                onPress={() => handleSelectCategoryPill(category)}
+                onPress={() => {
+                  if (onSelectCategory) {
+                    onSelectCategory(category);
+                  } else {
+                    handleSelectCategoryPill(category);
+                  }
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={t(CATEGORY_TRANSLATION_KEYS[category])}
                 accessibilityState={{ selected: active }}
@@ -558,7 +579,7 @@ const styles = StyleSheet.create({
   },
   productPill: {
     width: 82,
-    height: 78,
+    height: 100,
     borderRadius: 14,
     paddingHorizontal: 6,
     paddingVertical: 8,

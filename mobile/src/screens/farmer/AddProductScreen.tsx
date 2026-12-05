@@ -17,6 +17,7 @@ import {
 import { getProductsByCategory } from "../../data/earthProducts";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Farm } from "../../types";
+import { getProductVarieties } from "../../data/earthProductVarieties";
 
 const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
   Φρούτα: "categoryFruits",
@@ -60,10 +61,19 @@ export default function AddProductScreen({
     () => (selectedCategory ? getProductsByCategory(selectedCategory) : []),
     [selectedCategory]
   );
+  const [selectedVariety, setSelectedVariety] = useState<string | null>(null);
+  const [varietyDropdownOpen, setVarietyDropdownOpen] = useState(false);
+
+  const availableVarieties = useMemo(
+    () => getProductVarieties(selectedProduct),
+    [selectedProduct]
+  );
 
   const handleSelectCategory = (category: EarthCategory) => {
     setSelectedCategory(category);
     setSelectedProduct("");
+    setSelectedVariety(null);
+    setVarietyDropdownOpen(false);
     setCategoryDropdownOpen(false);
     setProductDropdownOpen(false);
   };
@@ -88,8 +98,13 @@ export default function AddProductScreen({
     setSubmitting(true);
 
     try {
-      const payload: { name: string; description?: string } = {
+      const payload: {
+        name: string;
+        description?: string;
+        variety: string | null;
+      } = {
         name: cleanName,
+        variety: selectedVariety,
       };
 
       if (description.trim()) {
@@ -246,6 +261,8 @@ export default function AddProductScreen({
                       ]}
                       onPress={() => {
                         setSelectedProduct(product);
+                        setSelectedVariety(null);
+                        setVarietyDropdownOpen(false);
                         setProductDropdownOpen(false);
                       }}
                     >
@@ -265,6 +282,72 @@ export default function AddProductScreen({
           </>
         )}
       </View>
+
+      {selectedProduct ? (
+        <View style={styles.card}>
+          <Text style={styles.label}>{t("varietyOptional")}</Text>
+
+          <Pressable
+            style={styles.dropdown}
+            onPress={() => setVarietyDropdownOpen((open) => !open)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: varietyDropdownOpen }}
+          >
+            <Text style={styles.dropdownText}>
+              {selectedVariety ?? t("varietyNotSpecified")}
+            </Text>
+            <Ionicons
+              name={varietyDropdownOpen ? "chevron-up" : "chevron-down"}
+              size={20}
+              color="#6b7280"
+            />
+          </Pressable>
+
+          {varietyDropdownOpen ? (
+            <ScrollView
+              style={styles.dropdownOptions}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+            >
+              <Pressable
+                style={styles.dropdownOption}
+                onPress={() => {
+                  setSelectedVariety(null);
+                  setVarietyDropdownOpen(false);
+                }}
+              >
+                <Text style={styles.dropdownOptionText}>
+                  {t("varietyNotSpecified")}
+                </Text>
+              </Pressable>
+
+              {availableVarieties.map((variety) => (
+                <Pressable
+                  key={variety}
+                  style={[
+                    styles.dropdownOption,
+                    selectedVariety === variety && styles.dropdownOptionActive,
+                  ]}
+                  onPress={() => {
+                    setSelectedVariety(variety);
+                    setVarietyDropdownOpen(false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.dropdownOptionText,
+                      selectedVariety === variety &&
+                        styles.dropdownOptionTextActive,
+                    ]}
+                  >
+                    {variety}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+        </View>
+      ) : null}
 
       {selectedProduct ? (
         <View style={styles.card}>

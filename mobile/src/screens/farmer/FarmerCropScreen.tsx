@@ -30,7 +30,6 @@ const BATCH_STATUS_KEYS: Record<string, TranslationKey> = {
 
 export default function FarmerCropScreen({
   farmerId,
-  onSelectBatch,
   onOpenSettings,
 }: FarmerCropScreenProps) {
   const insets = useSafeAreaInsets();
@@ -39,6 +38,8 @@ export default function FarmerCropScreen({
   const [profile, setProfile] = useState<FarmerProfile | null>(null);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editBatchesMode, setEditBatchesMode] = useState(false);
+  const [deletingBatchId, setDeletingBatchId] = useState<number | null>(null);
 
   const loadCrops = useCallback(async () => {
     setLoading(true);
@@ -53,10 +54,7 @@ export default function FarmerCropScreen({
       const allBatches = await api.getBatches();
       setBatches(allBatches.filter((batch) => farmIds.has(batch.farm_id)));
     } catch (err: any) {
-      Alert.alert(
-        t("error"),
-        err?.message || t("harvestsLoadFailed")
-      );
+      Alert.alert(t("error"), err?.message || t("harvestsLoadFailed"));
     } finally {
       setLoading(false);
     }
@@ -65,6 +63,35 @@ export default function FarmerCropScreen({
   useEffect(() => {
     void loadCrops();
   }, [loadCrops]);
+
+  const handleDeleteBatch = (batch: Batch) => {
+    Alert.alert(
+      t("deleteBatchTitle"),
+      `${t("deleteBatchPrompt")} "${batch.product_name}"?`,
+      [
+        { text: t("cancel"), style: "cancel" },
+        {
+          text: t("deleteAction"),
+          style: "destructive",
+          onPress: async () => {
+            setDeletingBatchId(batch.id);
+
+            try {
+              await api.deleteBatch(batch.id);
+              await loadCrops();
+            } catch (err: any) {
+              Alert.alert(
+                t("error"),
+                err?.message || t("deleteBatchFailed")
+              );
+            } finally {
+              setDeletingBatchId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const farmNameById = useMemo(() => {
     const map = new Map<number, string>();
@@ -95,22 +122,47 @@ export default function FarmerCropScreen({
         },
       ]}
     >
-      <View style={styles.topLogoutRow}>
-        <View />
-        {onOpenSettings ? (
+
+      {onOpenSettings ? (
+        <View style={styles.topLogoutRow}>
+          <View style={styles.headerButtonSpacer} />
+
           <Pressable
             style={styles.logoutIconBtn}
             onPress={onOpenSettings}
+            accessibilityRole="button"
             accessibilityLabel={t("settings")}
             hitSlop={8}
           >
             <Ionicons name="person-outline" size={20} color="#111827" />
           </Pressable>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
 
       <View style={styles.headerCard}>
-        <Text style={styles.title}>{t("crop")}</Text>
+        <View style={styles.headerCardRow}>
+          <Text style={styles.title}>{t("crop")}</Text>
+
+          {batches.length > 0 ? (
+            <Pressable
+              style={[
+                styles.logoutIconBtn,
+                editBatchesMode && styles.editBatchesBtnActive,
+              ]}
+              onPress={() => setEditBatchesMode((previous) => !previous)}
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                editBatchesMode ? "finishEditingHarvests" : "editHarvests"
+              )}
+            >
+              <Ionicons
+                name={editBatchesMode ? "close" : "menu-outline"}
+                size={20}
+                color={editBatchesMode ? "#ffffff" : "#111827"}
+              />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {batches.length === 0 ? (
@@ -121,13 +173,10 @@ export default function FarmerCropScreen({
         <View style={styles.list}>
           {batches.map((batch) => {
             const statusKey = BATCH_STATUS_KEYS[batch.status];
+            const isDeleting = deletingBatchId === batch.id;
 
             return (
-              <Pressable
-                key={batch.id}
-                style={styles.batchCard}
-                onPress={() => onSelectBatch?.(batch.id)}
-              >
+              <View key={batch.id} style={styles.batchCard}>
                 <View style={styles.cardTopRow}>
                   <View style={styles.productIconBox}>
                     <Text style={styles.productIconText}>
@@ -151,6 +200,31 @@ export default function FarmerCropScreen({
                       {batch.variety ? ` • ${batch.variety}` : ""}
                     </Text>
                   </View>
+
+                  {editBatchesMode ? (
+                    <Pressable
+                      style={[
+                        styles.deleteBatchBtn,
+                        isDeleting && styles.disabledBtn,
+                      ]}
+                      disabled={deletingBatchId !== null}
+                      onPress={() => handleDeleteBatch(batch)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t(
+                        "deleteHarvestAccessibilityPrefix"
+                      )} ${batch.product_name}`}
+                    >
+                      {isDeleting ? (
+                        <ActivityIndicator size="small" color="#dc2626" />
+                      ) : (
+                        <Ionicons
+                          name="trash-outline"
+                          size={18}
+                          color="#dc2626"
+                        />
+                      )}
+                    </Pressable>
+                  ) : null}
                 </View>
 
                 <View style={styles.metaRow}>
@@ -168,7 +242,7 @@ export default function FarmerCropScreen({
                     {t("harvestDatePrefix")} {batch.harvest_date}
                   </Text>
                 ) : null}
-              </Pressable>
+              </View>
             );
           })}
         </View>
@@ -206,11 +280,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  editBatchesBtnActive: {
+    backgroundColor: "#15803d",
+    borderColor: "#15803d",
+  },
+  headerButtonSpacer: {
+    width: 36,
+    height: 36,
+  },
   headerCard: {
     backgroundColor: "#ffffff",
     borderRadius: 16,
     padding: 16,
     elevation: 1,
+  },
+  headerCardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   title: {
     fontSize: 18,
@@ -274,6 +361,17 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: "#374151",
   },
+  deleteBatchBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#fee2e2",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  disabledBtn: {
+    opacity: 0.5,
+  },
   metaRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -302,5 +400,8 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 14,
     color: "#6b7280",
+  },
+  screenHeader: {
+    gap: 4,
   },
 });

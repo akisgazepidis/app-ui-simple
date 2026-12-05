@@ -249,6 +249,13 @@ const translations = {
     changeFarmerAvatar: "Αλλαγή φωτογραφίας προφίλ",
     photoLibraryPermissionRequired: "Επίτρεψε την πρόσβαση στις φωτογραφίες.",
     farmerAvatarUploadFailed: "Δεν ήταν δυνατή η μεταφόρτωση της φωτογραφίας.",
+    varietyNotSpecified: "Δεν έχει δηλωθεί",
+    editHarvests: "Επεξεργασία σοδειών",
+    finishEditingHarvests: "Τέλος επεξεργασίας σοδειών",
+    deleteBatchTitle: "Διαγραφή σοδειάς",
+    deleteBatchPrompt: "Να διαγραφεί η σοδειά",
+    deleteBatchFailed: "Αποτυχία διαγραφής σοδειάς.",
+    deleteHarvestAccessibilityPrefix: "Διαγραφή σοδειάς",
 
     },
   en: {
@@ -488,6 +495,13 @@ const translations = {
     changeFarmerAvatar: "Change profile photo",
     photoLibraryPermissionRequired: "Allow access to your photos.",
     farmerAvatarUploadFailed: "Could not upload the photo.",
+    varietyNotSpecified: "Not specified",
+    editHarvests: "Edit harvests",
+    finishEditingHarvests: "Done editing harvests",
+    deleteBatchTitle: "Delete harvest",
+    deleteBatchPrompt: "Delete harvest",
+    deleteBatchFailed: "Failed to delete harvest.",
+    deleteHarvestAccessibilityPrefix: "Delete harvest",
   },
 } as const;
 

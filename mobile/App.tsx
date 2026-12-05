@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View }  from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { HeaderBackButton } from "@react-navigation/elements";
 import { api, clearToken, getToken } from "./src/api/client";
 import { User, CatalogSearchItem, Farm, Product } from "./src/types";
 import FarmerOnboardingScreen from "./src/screens/onboarding/FarmerOnboardingScreen";
@@ -14,9 +15,8 @@ import SettingsScreen from "./src/screens/shared/SettingsScreen";
 import BatchDetailScreen from "./src/screens/shared/BatchDetailScreen";
 import LoginScreen from "./src/screens/shared/LoginScreen";
 import ProductDetailScreen from "./src/screens/buyer/ProductDetailScreen";
-import {LanguageProvider, useLanguage} from "./src/i18n/LanguageContext";
+import { LanguageProvider, useLanguage } from "./src/i18n/LanguageContext";
 import UnifiedTabs from "./src/navigation/UnifiedTabs";
-import { HeaderBackButton } from "@react-navigation/elements";
 import MyFarmersScreen from "./src/screens/buyer/MyFarmersScreen";
 
 type RootStackParamList = {
@@ -25,6 +25,8 @@ type RootStackParamList = {
   MainTabs: {
     user: User;
     initialFarmId?: number | null;
+    initialTab?: "harvests";
+    initialTabRequestId?: number;
   };
   FarmerProfile: {
     farmerId: number;
@@ -77,10 +79,8 @@ function AppContent() {
 
         const me: User = await api.getMe();
         setCurrentUser(me);
-
         setInitialRoute("MainTabs");
         setInitialParams({ user: me });
-        
       } catch {
         await clearToken();
         setCurrentUser(null);
@@ -180,6 +180,8 @@ function AppContent() {
               return (
                 <UnifiedTabs
                   user={activeUser}
+                  initialTab={params.initialTab}
+                  initialTabRequestId={params.initialTabRequestId}
                   onSelectProduct={(item) =>
                     navigation.navigate("ProductDetail", { item })
                   }
@@ -208,7 +210,9 @@ function AppContent() {
                     navigation.navigate("AddBatch", { farmId, product })
                   }
                   onActivateFarmer={() =>
-                    navigation.navigate("FarmerOnboarding", { user: activeUser })
+                    navigation.navigate("FarmerOnboarding", {
+                      user: activeUser,
+                    })
                   }
                 />
               );
@@ -313,6 +317,8 @@ function AppContent() {
                     navigation.navigate("MainTabs", {
                       user: targetUser,
                       initialFarmId: farmId,
+                      initialTab: "harvests",
+                      initialTabRequestId: Date.now(),
                     });
                   }}
                 />
@@ -407,7 +413,6 @@ function AppContent() {
               );
             }}
           </Stack.Screen>
-
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

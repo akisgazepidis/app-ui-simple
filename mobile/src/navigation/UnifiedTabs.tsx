@@ -1,6 +1,8 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BottomNavBar, {
   type TabKey,
   type UnifiedTabKey,
@@ -11,9 +13,9 @@ import MyBidsScreen from "../screens/buyer/MyBidsScreen";
 import FarmerProfileScreen from "../screens/farmer/FarmerProfileScreen";
 import FarmerCropScreen from "../screens/farmer/FarmerCropScreen";
 import IncomingBidsScreen from "../screens/farmer/IncomingBidsScreen";
+import CategoryHarvestsScreen from "../screens/buyer/CategoryHarvestsScreen";
 import type { CatalogSearchItem, Farm, Product, User } from "../types";
-import { useFocusEffect } from "@react-navigation/native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { EarthCategory } from "../data/earthProductCategories";
 import { useLanguage } from "../i18n/LanguageContext";
 
 type ScreenKey = "home" | UnifiedTabKey;
@@ -34,6 +36,8 @@ interface UnifiedTabsProps {
     product: Product;
   }) => void;
   onActivateFarmer?: () => void;
+  initialTab?: "harvests";
+  initialTabRequestId?: number;
 }
 
 export default function UnifiedTabs({
@@ -46,13 +50,31 @@ export default function UnifiedTabs({
   onNavigateAddProduct,
   onNavigateAddBatch,
   onActivateFarmer,
+  initialTab,
+  initialTabRequestId,
 }: UnifiedTabsProps) {
   const [activeScreen, setActiveScreen] = useState<ScreenKey>("home");
+  const [selectedCategory, setSelectedCategory] =
+    useState<EarthCategory | null>(null);
+  const handledInitialTabRequest = useRef<number | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      setActiveScreen("home");
-    }, [])
+      if (
+        initialTab === "harvests" &&
+        initialTabRequestId !== undefined &&
+        handledInitialTabRequest.current !== initialTabRequestId
+      ) {
+        handledInitialTabRequest.current = initialTabRequestId;
+        setSelectedCategory(null);
+        setActiveScreen("harvests");
+        return;
+      }
+
+      if (initialTabRequestId === undefined) {
+        setActiveScreen("home");
+      }
+    }, [initialTab, initialTabRequestId])
   );
 
   const handleSelectTab = (tab: TabKey) => {
@@ -64,6 +86,7 @@ export default function UnifiedTabs({
       tab === "harvests" ||
       tab === "farmer-offers"
     ) {
+      setSelectedCategory(null);
       setActiveScreen(tab);
     }
   };
@@ -73,30 +96,37 @@ export default function UnifiedTabs({
 
   return (
     <View style={styles.container}>
-    {activeScreen !== "home" && (
-      <View
-        style={[
-          styles.backHeader,
-          {
-            height: insets.top + 48,
-            paddingTop: insets.top,
-          },
-        ]}
-      >
-        <Pressable
-          style={styles.settingsButton}
-          onPress={onOpenProfile}
-          accessibilityRole="button"
-          accessibilityLabel={t("settings")}
-          hitSlop={8}
+      {activeScreen !== "home" ? (
+        <View
+          style={[
+            styles.backHeader,
+            {
+              height: insets.top + 48,
+              paddingTop: insets.top,
+            },
+          ]}
         >
-          <Ionicons name="person-outline" size={22} color="#111827" />
-        </Pressable>
-      </View>
-    )}
+          <Pressable
+            style={styles.settingsButton}
+            onPress={onOpenProfile}
+            accessibilityRole="button"
+            accessibilityLabel={t("settings")}
+            hitSlop={8}
+          >
+            <Ionicons name="person-outline" size={22} color="#111827" />
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={styles.screenArea}>
-        {activeScreen === "home" && (
+        {activeScreen === "home" && selectedCategory ? (
+          <CategoryHarvestsScreen
+            initialCategory={selectedCategory}
+            onBack={() => setSelectedCategory(null)}
+            onOpenSettings={onOpenProfile}
+            onSelectBatch={onSelectBatch}
+          />
+        ) : activeScreen === "home" ? (
           <BuyerCatalogScreen
             user={user}
             onSelectFarmer={onSelectFarmer}
@@ -105,19 +135,20 @@ export default function UnifiedTabs({
             onOpenProfile={onOpenProfile}
             onLogout={onLogout}
             onActivateFarmer={onActivateFarmer}
+            onSelectCategory={setSelectedCategory}
           />
-        )}
+        ) : null}
 
-        {activeScreen === "my-farmers" && (
+        {activeScreen === "my-farmers" ? (
           <MyFarmersScreen
             userId={user.id}
             onSelectFarmer={onSelectFarmer}
           />
-        )}
+        ) : null}
 
-        {activeScreen === "my-bids" && <MyBidsScreen />}
+        {activeScreen === "my-bids" ? <MyBidsScreen /> : null}
 
-        {activeScreen === "farm" && (
+        {activeScreen === "farm" ? (
           <FarmerProfileScreen
             farmerId={user.id}
             currentUserId={user.id}
@@ -125,23 +156,25 @@ export default function UnifiedTabs({
             onNavigateAddProduct={onNavigateAddProduct}
             onNavigateAddBatch={onNavigateAddBatch}
           />
-        )}
+        ) : null}
 
-        {activeScreen === "harvests" && (
+        {activeScreen === "harvests" ? (
           <FarmerCropScreen
             farmerId={user.id}
             onSelectBatch={onSelectBatch}
           />
-        )}
+        ) : null}
 
-        {activeScreen === "farmer-offers" && <IncomingBidsScreen />}
+        {activeScreen === "farmer-offers" ? <IncomingBidsScreen /> : null}
       </View>
 
-      <BottomNavBar
-        farmerEnabled={user.farmer_enabled}
-        activeTab={activeScreen}
-        onSelectTab={handleSelectTab}
-      />
+      {!(activeScreen === "home" && selectedCategory) ? (
+        <BottomNavBar
+          farmerEnabled={user.farmer_enabled}
+          activeTab={activeScreen}
+          onSelectTab={handleSelectTab}
+        />
+      ) : null}
     </View>
   );
 }

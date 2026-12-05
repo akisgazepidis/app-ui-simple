@@ -195,7 +195,14 @@ export const api = {
       }
     },
 
-  addFarmProductsBulk(farmId: number, products: { name: string; description?: string }[]) {
+  addFarmProductsBulk(
+      farmId: number,
+      products: {
+        name: string;
+        description?: string;
+        variety?: string | null;
+      }[]
+    ) {
     return request<any>(`/farms/${farmId}/products/bulk`, {
       method: "POST",
       body: JSON.stringify(products),
@@ -257,4 +264,24 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+
+  async deleteBatch(batchId: number) {
+  const token = await getToken();
+  const headers: Record<string, string> = {};
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE_URL}/batches/${batchId}`, {
+    method: "DELETE",
+    headers,
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text();
+    throw new Error(errBody || `Request failed (${res.status})`);
+  }
+},
+
 };

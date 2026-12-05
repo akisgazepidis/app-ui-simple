@@ -57,6 +57,7 @@ class TokenResponse(BaseModel):
 
 class ProductCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
+    variety: str | None = None
     description: str | None = None
 
 
@@ -64,6 +65,7 @@ class ProductResponse(BaseModel):
     id: int
     farm_id: int
     name: str
+    variety: str | None = None
     description: str | None = None
     created_at: datetime
 

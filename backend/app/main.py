@@ -393,8 +393,19 @@ def place_bid(
             select(HarvestBatch).where(HarvestBatch.id == batch_id).with_for_update()
         ).scalar_one_or_none()
 
+
         if not batch:
             raise HTTPException(status_code=404, detail="Batch not found")
+
+        is_owner = db.execute(
+            select(Farm.id).where(
+                Farm.id == batch.farm_id,
+                Farm.owner_id == current_user.id,
+            )
+        ).scalar_one_or_none()
+
+        if is_owner:
+            raise HTTPException(status_code=403, detail="You cannot bid on your own batch")
         if batch.status != BatchStatus.OPEN:
             raise HTTPException(status_code=400, detail="Batch is not open for bidding")
         # if payload.offered_price_per_kg < batch.starting_price_per_kg:
@@ -403,6 +414,7 @@ def place_bid(
             raise HTTPException(status_code=400, detail="Quantity below minimum order")
         if payload.quantity_kg > batch.remaining_quantity_kg:
             raise HTTPException(status_code=400, detail="Insufficient remaining batch quantity")
+
 
         batch.remaining_quantity_kg -= payload.quantity_kg
         if batch.remaining_quantity_kg == Decimal("0.00"):
@@ -462,7 +474,7 @@ def accept_bid(
             raise HTTPException(status_code=403, detail="Only batch owner can accept bids")
         if bid.status != BidStatus.PENDING:
             raise HTTPException(status_code=400, detail="Only PENDING bids can be accepted")
-
+        
         subtotal_amount = money(bid.quantity_kg * bid.offered_price_per_kg)
         commission_amount = money(DEFAULT_COMMISSION_AMOUNT)
         shipping_amount = money(DEFAULT_SHIPPING_AMOUNT)
@@ -972,3 +984,57 @@ def update_farm(
     db.commit()
     db.refresh(farm)
     return farm
+
+@app.delete("/batches/{batch_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_batch(
+    batch_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not current_user.farmer_enabled:
+        raise HTTPException(status_code=403, detail="Only farmers can delete batches")
+
+    batch = db.execute(
+        select(HarvestBatch)
+        .where(HarvestBatch.id == batch_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+
+    if not batch:
+        raise HTTPException(status_code=404, detail="Batch not found")
+
+    is_owner = db.execute(
+        select(Farm.id).where(
+            Farm.id == batch.farm_id,
+            Farm.owner_id == current_user.id,
+        )
+    ).scalar_one_or_none()
+
+    if not is_owner:
+        raise HTTPException(status_code=403, detail="Not authorized to delete this batch")
+
+    has_order = db.execute(
+        select(Order.id).where(Order.batch_id == batch.id).limit(1)
+    ).scalar_one_or_none()
+
+    if has_order:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete a batch that has an order",
+        )
+
+    try:
+        bids = db.execute(
+            select(Bid).where(Bid.batch_id == batch.id)
+        ).scalars().all()
+
+        for bid in bids:
+            db.delete(bid)
+
+        db.delete(batch)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

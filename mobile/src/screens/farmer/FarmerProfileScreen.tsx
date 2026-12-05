@@ -446,8 +446,6 @@ export default function FarmerProfileScreen({
         ) : null}
       </View>
 
-      <Text style={styles.sectionTitle}>{t("farmsTitle")}</Text>
-
       <View style={styles.chromeBar}>
         {profile.farms.length > 0 ? (
           <ScrollView
@@ -682,7 +680,7 @@ export default function FarmerProfileScreen({
                   </View>
 
                   <View style={styles.productTextCol}>
-                    <Text style={styles.productName}>{product.name}</Text>
+                    <Text style={styles.productName}>{product.name}{product.variety ? ` · ${product.variety}` : ""}</Text>
                     {product.description ? (
                       <Text style={styles.productDesc}>
                         {product.description}
@@ -826,13 +824,13 @@ const styles = StyleSheet.create({
   chromeBar: {
     flexDirection: "row",
     alignItems: "flex-end",
-    backgroundColor: "#e5e7eb",
+    backgroundColor: "#f3f4f6",
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     paddingTop: 8,
     paddingHorizontal: 8,
     borderBottomWidth: 1,
-    borderBottomColor: "#cbd5e1",
+    borderBottomColor: "#d1d5db",
   },
   tabsScroll: {
     flex: 1,
@@ -845,25 +843,25 @@ const styles = StyleSheet.create({
     maxWidth: 160,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    backgroundColor: "#d1d5db",
+    backgroundColor: "#e5e7eb",
     borderTopLeftRadius: 10,
     borderTopRightRadius: 10,
     borderWidth: 1,
     borderBottomWidth: 0,
-    borderColor: "#cbd5e1",
+    borderColor: "#d1d5db",
   },
   chromeTabActive: {
-    backgroundColor: "#ffffff",
-    borderColor: "#cbd5e1",
+    backgroundColor: "#15803d",
+    borderColor: "#15803d",
     paddingVertical: 10,
   },
   chromeTabText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#4b5563",
+    color: "#166534",
   },
   chromeTabTextActive: {
-    color: "#111827",
+    color: "#ffffff",
     fontWeight: "700",
   },
   chromeAddBtn: {
@@ -945,16 +943,18 @@ const styles = StyleSheet.create({
     borderColor: "#15803d",
   },
   addProductBelowBtn: {
-    height: 36,
-    borderRadius: 10,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: "#15803d",
     alignItems: "center",
     justifyContent: "center",
+    alignSelf: "center",
     marginTop: 2,
   },
   addProductBelowText: {
-    fontSize: 20,
-    lineHeight: 22,
+    fontSize: 24,
+    lineHeight: 28,
     fontWeight: "700",
     color: "#ffffff",
   },
