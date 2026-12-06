@@ -156,6 +156,31 @@ export const api = {
     return (await res.json()) as { avatar_url: string };
   },
 
+  async uploadCover(file: { uri: string; name: string; type: string }) {
+    const token = await getToken();
+    const formData = new FormData();
+
+    formData.append("file", new ExpoFile(file.uri));
+
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${API_BASE_URL}/profile/me/cover`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      throw new Error(errBody || `Cover upload failed (${res.status})`);
+    }
+
+    return (await res.json()) as { cover_url: string };
+  },
+
   updateMe(payload: Record<string, any>) {
     return request<any>("/profile/me", {
       method: "PATCH",

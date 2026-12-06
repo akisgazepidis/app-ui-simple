@@ -6,6 +6,7 @@ import {
   useLanguage,
   type TranslationKey,
 } from "../i18n/LanguageContext";
+import { uiTheme } from "../theme/uiTheme";
 
 export type FarmerTabKey = "bids" | "store" | "crop";
 export type BuyerTabKey = "home" | "bids" | "my-farmers";
@@ -39,7 +40,7 @@ const farmerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "storefront" : "storefront-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -50,7 +51,7 @@ const farmerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "leaf" : "leaf-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -61,7 +62,7 @@ const farmerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "pricetags" : "pricetags-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -75,7 +76,7 @@ const buyerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "home" : "home-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -86,7 +87,7 @@ const buyerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "pricetags" : "pricetags-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -97,7 +98,7 @@ const buyerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "heart" : "heart-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -111,7 +112,7 @@ const unifiedBuyerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "home" : "home-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -122,7 +123,7 @@ const unifiedBuyerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "paper-plane" : "paper-plane-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -136,7 +137,7 @@ const unifiedFarmerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "storefront" : "storefront-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -147,7 +148,7 @@ const unifiedFarmerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "leaf" : "leaf-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -158,7 +159,7 @@ const unifiedFarmerTabs: TabItem[] = [
       <Ionicons
         name={focused ? "mail" : "mail-outline"}
         size={22}
-        color={focused ? "#15803d" : "#6b7280"}
+        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
@@ -224,15 +225,16 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 8,
     paddingTop: 8,
+    paddingBottom: 8,
     borderRadius: 32,
-    backgroundColor: "#ffffff",
+    backgroundColor: uiTheme.colors.surfaceSoft,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: uiTheme.colors.outline,
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.08,
     shadowRadius: 8,
-    elevation: 8,
+    elevation: 5,
   },
   tabBtn: {
     flex: 1,
@@ -244,10 +246,10 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
   },
   labelActive: {
-    color: "#15803d",
+    color: uiTheme.colors.primary,
     fontWeight: "700",
   },
 });

@@ -52,6 +52,7 @@ from app.schemas import (
     BuyerBidResponse,
     IncomingBidResponse,
     FarmUpdate,
+    CoverPhotoResponse,
 )
 
 MAX_AVATAR_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -138,6 +139,43 @@ def _normalize_avatar(data: bytes) -> bytes:
             detail="The uploaded file is not a valid image",
         ) from err
 
+MAX_COVER_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def _normalize_cover(data: bytes) -> bytes:
+    try:
+        with Image.open(BytesIO(data)) as original:
+            if original.format not in ALLOWED_AVATAR_FORMATS:
+                raise HTTPException(
+                    status_code=415,
+                    detail="Upload a JPEG, PNG, or WebP image",
+                )
+
+            image = ImageOps.exif_transpose(original)
+
+            if "A" in image.getbands():
+                rgba = image.convert("RGBA")
+                background = Image.new("RGB", rgba.size, "white")
+                background.paste(rgba, mask=rgba.getchannel("A"))
+                image = background
+            else:
+                image = image.convert("RGB")
+
+            image = ImageOps.fit(
+                image,
+                (1200, 1000),
+                method=Image.Resampling.LANCZOS,
+            )
+
+            output = BytesIO()
+            image.save(output, format="JPEG", quality=82, optimize=True)
+            return output.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError) as err:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is not a valid image",
+        ) from err
+    
 def _authorize_shipment_access(db: Session, order: Order, current_user: User) -> None:
     if order.buyer_id == current_user.id:
         return
@@ -321,6 +359,105 @@ def get_farmer_avatar(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Could not read avatar image",
+        ) from err
+
+    return Response(
+        content=image_data,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.post("/profile/me/cover", response_model=CoverPhotoResponse)
+def upload_my_cover(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.farmer_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Farmer capabilities are required to upload a cover photo",
+        )
+
+    if file.content_type not in ALLOWED_AVATAR_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Upload a JPEG, PNG, or WebP image",
+        )
+
+    data = file.file.read(MAX_COVER_UPLOAD_BYTES + 1)
+    if len(data) > MAX_COVER_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Cover image must be 10 MB or smaller",
+        )
+
+    public_api_base_url = os.getenv("PUBLIC_API_BASE_URL")
+    if not public_api_base_url:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Public API URL is not configured",
+        )
+
+    jpeg_data = _normalize_cover(data)
+    object_key = f"covers/{current_user.id}/cover.jpg"
+    s3 = _get_avatar_s3_client()
+
+    try:
+        _ensure_avatar_bucket(s3)
+        s3.put_object(
+            Bucket=AVATAR_BUCKET,
+            Key=object_key,
+            Body=jpeg_data,
+            ContentType="image/jpeg",
+        )
+    except ClientError as err:
+        logger.exception("Could not upload farmer cover image")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not store cover image",
+        ) from err
+
+    current_user.cover_url = (
+        f"{public_api_base_url.rstrip('/')}/farmer-covers/{current_user.id}"
+        f"?v={uuid.uuid4().hex}"
+    )
+    db.commit()
+    db.refresh(current_user)
+    return CoverPhotoResponse(cover_url=current_user.cover_url)
+
+
+@app.get("/farmer-covers/{farmer_id}")
+def get_farmer_cover(
+    farmer_id: int,
+    db: Session = Depends(get_db),
+):
+    farmer = db.get(User, farmer_id)
+    if not farmer or not farmer.farmer_enabled or not farmer.cover_url:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Cover image not found",
+        )
+
+    s3 = _get_avatar_s3_client()
+    object_key = f"covers/{farmer_id}/cover.jpg"
+
+    try:
+        result = s3.get_object(Bucket=AVATAR_BUCKET, Key=object_key)
+        image_data = result["Body"].read()
+    except ClientError as err:
+        code = err.response.get("Error", {}).get("Code")
+        if code in {"404", "NoSuchKey", "NotFound"}:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Cover image not found",
+            ) from err
+
+        logger.exception("Could not read farmer cover image")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not read cover image",
         ) from err
 
     return Response(

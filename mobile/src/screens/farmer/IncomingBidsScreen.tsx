@@ -16,6 +16,7 @@ import {
   useLanguage,
   type TranslationKey,
 } from "../../i18n/LanguageContext";
+import { uiTheme } from "../../theme/uiTheme";
 
 const statusTranslationKeys: Record<
   IncomingBid["status"],
@@ -233,39 +234,40 @@ export default function IncomingBidsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   center: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    backgroundColor: uiTheme.colors.background,
   },
   content: {
     paddingHorizontal: 16,
     gap: 12,
   },
   headerCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: "transparent",
+    borderRadius: uiTheme.radius.card,
+    paddingVertical: 4,
   },
   title: {
     fontSize: 21,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   emptyCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 20,
   },
   emptyText: {
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
     textAlign: "center",
   },
   bidCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 14,
     gap: 10,
   },
@@ -280,15 +282,15 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   buyerName: {
     marginTop: 3,
-    color: "#4b5563",
+    color: uiTheme.colors.muted,
   },
   statusBadge: {
     alignSelf: "flex-start",
-    borderRadius: 999,
+    borderRadius: uiTheme.radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
@@ -298,7 +300,7 @@ const styles = StyleSheet.create({
   },
   meta: {
     fontSize: 12,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
   },
   detailsRow: {
     flexDirection: "row",
@@ -306,13 +308,13 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 12,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
   },
   detailValue: {
     marginTop: 3,
     fontSize: 14,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   actions: {
     flexDirection: "row",
@@ -322,7 +324,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderWidth: 1,
     borderColor: "#dc2626",
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
     paddingVertical: 10,
     alignItems: "center",
   },
@@ -332,13 +334,13 @@ const styles = StyleSheet.create({
   },
   acceptButton: {
     flex: 1,
-    backgroundColor: "#15803d",
-    borderRadius: 10,
+    backgroundColor: uiTheme.colors.primary,
+    borderRadius: uiTheme.radius.control,
     paddingVertical: 10,
     alignItems: "center",
   },
   acceptButtonText: {
-    color: "#ffffff",
+    color: uiTheme.colors.surface,
     fontWeight: "700",
   },
 });

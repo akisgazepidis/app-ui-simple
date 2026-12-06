@@ -11,6 +11,7 @@ import {
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { Product } from "../../types";
+import { uiTheme } from "../../theme/uiTheme";
 
 interface AddBatchScreenProps {
   farmId: number;
@@ -198,41 +199,41 @@ export default function AddBatchScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   content: {
     padding: 16,
   },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 16,
     gap: 10,
-    elevation: 2,
   },
   productTitle: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   subtitle: {
     fontSize: 13,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
     marginBottom: 4,
   },
   label: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: uiTheme.colors.text,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    backgroundColor: "#ffffff",
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.surface,
   },
   pillsRow: {
     flexDirection: "row",
@@ -241,33 +242,33 @@ const styles = StyleSheet.create({
   pill: {
     flex: 1,
     paddingVertical: 9,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.pill,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: uiTheme.colors.outline,
     alignItems: "center",
-    backgroundColor: "#f9fafb",
+    backgroundColor: uiTheme.colors.surface,
   },
   pillActive: {
-    backgroundColor: "#15803d",
-    borderColor: "#15803d",
+    backgroundColor: uiTheme.colors.primarySoft,
+    borderColor: uiTheme.colors.primarySoft,
   },
   pillText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: uiTheme.colors.text,
   },
   pillTextActive: {
-    color: "#ffffff",
+    color: uiTheme.colors.primary,
   },
   submitBtn: {
     marginTop: 8,
-    backgroundColor: "#15803d",
+    backgroundColor: uiTheme.colors.primary,
     paddingVertical: 13,
-    borderRadius: 12,
+    borderRadius: uiTheme.radius.control,
     alignItems: "center",
   },
   submitText: {
-    color: "#ffffff",
+    color: uiTheme.colors.surface,
     fontSize: 15,
     fontWeight: "700",
   },
@@ -279,25 +280,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    backgroundColor: "#ffffff",
+    backgroundColor: uiTheme.colors.surface,
   },
   varietyTriggerText: {
     fontSize: 14,
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   varietyArrow: {
     fontSize: 11,
-    color: "#4b5563",
+    color: uiTheme.colors.muted,
   },
   varietyMenu: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
-    backgroundColor: "#ffffff",
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.surface,
     overflow: "hidden",
   },
   varietyList: {
@@ -308,14 +309,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   varietyOptionSelected: {
-    backgroundColor: "#dcfce7",
+    backgroundColor: uiTheme.colors.primarySoft,
   },
   varietyOptionText: {
     fontSize: 14,
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   varietyOptionTextSelected: {
-    color: "#15803d",
+    color: uiTheme.colors.primary,
     fontWeight: "700",
   },
 });

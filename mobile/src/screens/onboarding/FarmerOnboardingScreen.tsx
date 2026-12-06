@@ -12,6 +12,10 @@ import {
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { User } from "../../types";
+import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
+import { getGreekRegionalUnit } from "../../data/greeceRegions";
+import type { GreekRegionalUnit } from "../../data/greeceRegions";
+import { uiTheme } from "../../theme/uiTheme";
 
 interface FarmerOnboardingScreenProps {
   user: User;
@@ -25,12 +29,12 @@ export default function FarmerOnboardingScreen({
   const { t } = useLanguage();
 
   const [farmName, setFarmName] = useState("");
-  const [region, setRegion] = useState(user.region || "");
   const [altitude, setAltitude] = useState("");
   const [productInput, setProductInput] = useState("");
   const [products, setProducts] = useState<string[]>([]);
   const [savedFarmsCount, setSavedFarmsCount] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [region, setRegion] = useState<GreekRegionalUnit | "">(() => getGreekRegionalUnit(user.region));
 
   const handleAddProduct = () => {
     const trimmedProduct = productInput.trim();
@@ -155,12 +159,11 @@ export default function FarmerOnboardingScreen({
           onChangeText={setFarmName}
         />
 
-        <Text style={styles.label}>{t("region")}</Text>
-        <TextInput
-          style={styles.input}
-          placeholder={t("regionPlaceholder")}
+        <Text style={styles.label}>{t("regionalUnitLabel")}</Text>
+        <GreekRegionalUnitDropdown
           value={region}
-          onChangeText={setRegion}
+          onChange={(unit) => setRegion(unit)}
+          placeholder={t("regionalUnitPlaceholder")}
         />
 
         <Text style={styles.label}>{t("altitudeOptionalLabel")}</Text>
@@ -238,59 +241,59 @@ export default function FarmerOnboardingScreen({
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
     padding: 20,
     justifyContent: "center",
   },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 20,
     gap: 10,
-    elevation: 2,
   },
   kicker: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#15803d",
+    color: uiTheme.colors.primary,
     letterSpacing: 0.8,
   },
   title: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   subtitle: {
     fontSize: 14,
-    color: "#4b5563",
+    color: uiTheme.colors.muted,
     lineHeight: 20,
     marginBottom: 4,
   },
   badge: {
-    backgroundColor: "#dcfce7",
+    backgroundColor: uiTheme.colors.primarySoft,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: uiTheme.radius.control,
   },
   badgeText: {
-    color: "#166534",
+    color: uiTheme.colors.primary,
     fontWeight: "600",
     fontSize: 13,
   },
   label: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: uiTheme.colors.text,
     marginTop: 4,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
     paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 15,
-    backgroundColor: "#fff",
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.surface,
   },
   row: {
     flexDirection: "row",
@@ -301,14 +304,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   addBtn: {
-    backgroundColor: "#e5e7eb",
+    backgroundColor: uiTheme.colors.primarySoft,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
   },
   addBtnText: {
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.primary,
     fontSize: 13,
   },
   chipsWrap: {
@@ -318,35 +321,33 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   chip: {
-    backgroundColor: "#f3f4f6",
-    borderRadius: 20,
+    backgroundColor: uiTheme.colors.primarySoft,
+    borderRadius: uiTheme.radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: "#d1d5db",
   },
   chipText: {
-    color: "#111827",
+    color: uiTheme.colors.primary,
     fontSize: 13,
     fontWeight: "500",
   },
   secondaryBtn: {
-    borderWidth: 1.5,
-    borderColor: "#15803d",
+    borderWidth: 1,
+    borderColor: uiTheme.colors.primary,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
     alignItems: "center",
     marginTop: 8,
   },
   secondaryBtnText: {
-    color: "#15803d",
+    color: uiTheme.colors.primary,
     fontWeight: "700",
     fontSize: 14,
   },
   primaryBtn: {
-    backgroundColor: "#15803d",
+    backgroundColor: uiTheme.colors.primary,
     paddingVertical: 14,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
     alignItems: "center",
     marginTop: 4,
   },
@@ -354,7 +355,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   primaryBtnText: {
-    color: "#ffffff",
+    color: uiTheme.colors.surface,
     fontSize: 16,
     fontWeight: "700",
   },

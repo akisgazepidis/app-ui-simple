@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -27,6 +28,7 @@ import {
   isFarmerSaved,
   toggleSavedFarmer,
 } from "./MyFarmersScreen";
+import { uiTheme } from "../../theme/uiTheme";
 
 
 interface BuyerCatalogScreenProps {
@@ -45,11 +47,13 @@ const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
   "Λαχανικά": "categoryVegetables",
   "Όσπρια": "categoryLegumes",
   "Δημητριακά": "categoryGrains",
-  "Ελαιούχα": "categoryOilseeds",
   "Μπαχαρικά": "categorySpices",
+  "Ελαιούχα": "categoryOilseeds",
   "Φαρμακευτικά": "categoryMedicinal",
   "Μανιτάρια": "categoryMushrooms",
 };
+
+const CATEGORY_PILL_GAP = 6;
 
 function getInitials(name?: string | null, fallback = "ΠΡ"): string {
   if (!name) return fallback;
@@ -76,6 +80,8 @@ export default function BuyerCatalogScreen({
 }: BuyerCatalogScreenProps) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const categoryPillWidth = Math.min(82, (width - 32 - CATEGORY_PILL_GAP*4) / 5);
 
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] =
@@ -272,7 +278,7 @@ export default function BuyerCatalogScreen({
           accessibilityLabel={t("settings")}
           hitSlop={8}
         >
-          <Ionicons name="person-outline" size={20} color="#111827" />
+          <Ionicons name="person-outline" size={20} color={uiTheme.colors.primary} />
         </Pressable>
       </View>
 
@@ -300,6 +306,7 @@ export default function BuyerCatalogScreen({
           <TextInput
             style={[styles.input, styles.searchInput]}
             placeholder={t("catalogSearchPlaceholder")}
+            placeholderTextColor={uiTheme.colors.muted}
             value={query}
             onChangeText={(text) => {
               setQuery(text);
@@ -315,15 +322,16 @@ export default function BuyerCatalogScreen({
             onPress={() => void runSearch(query)}
             disabled={loading}
           >
-            <Text style={styles.searchBtnText}>
-              {loading ? "..." : t("search")}
-            </Text>
+            {loading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Ionicons name="search" size={19} color="#fff" />
+            )}
           </Pressable>
         </View>
       </View>
 
       <View style={styles.sectionBlock}>
-        <Text style={styles.sectionTitle}>{t("categories")}</Text>
         <ScrollView
           horizontal
           nestedScrollEnabled
@@ -336,7 +344,11 @@ export default function BuyerCatalogScreen({
             return (
               <Pressable
                 key={category}
-                style={[styles.productPill, active && styles.productPillActive]}
+                style={[
+                  styles.productPill, 
+                  { width: categoryPillWidth },
+                  active && styles.productPillActive
+                ]}
                 onPress={() => {
                   if (onSelectCategory) {
                     onSelectCategory(category);
@@ -446,7 +458,7 @@ export default function BuyerCatalogScreen({
                     <Ionicons
                       name={isSaved ? "heart" : "heart-outline"}
                       size={20}
-                      color={isSaved ? "#dc2626" : "#6b7280"}
+                      color={isSaved ? "#dc2626" : uiTheme.colors.primary}
                     />
                   </Pressable>
                 </View>
@@ -520,17 +532,17 @@ export default function BuyerCatalogScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   content: {
     paddingHorizontal: 16,
     gap: 14,
   },
   searchCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 12,
-    elevation: 2,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.control,
+    padding: 6,
+    elevation: 0,
   },
   searchRow: {
     flexDirection: "row",
@@ -538,24 +550,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderWidth: 0,
+    backgroundColor: "transparent",
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 14,
-    backgroundColor: "#fff",
+    fontSize: 15,
+    color: uiTheme.colors.text,
   },
   searchInput: {
     flex: 1,
   },
   searchBtn: {
-    backgroundColor: "#15803d",
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 10,
-    justifyContent: "center",
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: uiTheme.colors.primary,
     alignItems: "center",
+    justifyContent: "center",
   },
   searchBtnText: {
     color: "#ffffff",
@@ -574,28 +585,23 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   pillsRow: {
-    gap: 8,
+    gap: CATEGORY_PILL_GAP,
     paddingVertical: 2,
   },
   productPill: {
     width: 82,
-    height: 100,
-    borderRadius: 14,
-    paddingHorizontal: 6,
-    paddingVertical: 8,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#d1d5db",
+    height: 94,
+    borderRadius: 16,
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 5,
   },
   categoryIcon: {
     fontSize: 23,
   },
   productPillActive: {
-    backgroundColor: "#15803d",
-    borderColor: "#15803d",
+    backgroundColor: uiTheme.colors.primarySoft,
   },
   productPillText: {
     fontSize: 11,
@@ -604,7 +610,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   productPillTextActive: {
-    color: "#ffffff",
+    color: uiTheme.colors.primary,
   },
   suggestionsRow: {
     gap: 12,
@@ -614,12 +620,11 @@ const styles = StyleSheet.create({
     position: "relative",
     width: 170,
     height: 196,
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    elevation: 1,
+    backgroundColor: "transparent",
+    borderRadius: uiTheme.radius.card,
+    padding: 10,
+    borderWidth: 0,
+    elevation: 0,
   },
   suggestionCardContent: {
     flex: 1,
@@ -628,15 +633,15 @@ const styles = StyleSheet.create({
   favoriteButton: {
     position: "absolute",
     top: 16,
-    right: 12,
-    width: 36,
-    height: 36,
+    right: 20,
+    width: 25,
+    height: 25,
     borderRadius: 18,
-    backgroundColor: "#ffffff",
+    backgroundColor: uiTheme.colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderWidth: 0,
+    elevation: 1,
     zIndex: 1,
   },
   suggestionTopRow: {
@@ -659,15 +664,13 @@ const styles = StyleSheet.create({
   farmerAvatarSquare: {
     width: 145,
     height: 145,
-    borderRadius: 2,
+    borderRadius: 14,
   },
   farmerAvatarFallback: {
     width: 145,
     height: 145,
-    borderRadius: 2,
-    backgroundColor: "#dcfce7",
-    borderWidth: 1,
-    borderColor: "#86efac",
+    borderRadius: 14,
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -679,15 +682,16 @@ const styles = StyleSheet.create({
   batchIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 10,
-    backgroundColor: "#dcfce7",
-    borderWidth: 1,
-    borderColor: "#86efac",
+    borderRadius: 22,
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   batchIconText: {
     fontSize: 22,
+    lineHeight: 28,
+    textAlign: "center",
+    textAlignVertical: "center",
   },
   suggestionBottomBlock: {
     gap: 3,
@@ -728,13 +732,12 @@ const styles = StyleSheet.create({
   batchCard: {
     width: 240,
     height: 112,
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: "transparent",
+    borderRadius: uiTheme.radius.card,
     padding: 12,
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    elevation: 1,
+    borderWidth: 0,
+    elevation: 0,
   },
   batchRow: {
     flexDirection: "row",
@@ -760,9 +763,8 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
+    backgroundColor: uiTheme.colors.primarySoft,
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
   },

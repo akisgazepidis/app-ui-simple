@@ -42,6 +42,7 @@ export interface FarmerProfile {
   full_name: string;
   region?: string | null;
   avatar_url?: string | null;
+  cover_url?: string | null;
   farms: Farm[];
 }
 

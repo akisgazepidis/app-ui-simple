@@ -13,6 +13,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLanguage } from "../../i18n/LanguageContext";
+import { uiTheme } from "../../theme/uiTheme";
 
 export interface SavedFarmer {
   farmerId: number;
@@ -153,7 +154,7 @@ export default function MyFarmersScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
     paddingTop: 16,
   },
   listContent: {
@@ -163,14 +164,12 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
   },
   info: {
     gap: 3,
@@ -179,16 +178,17 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   region: {
     fontSize: 13,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
   },
   center: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    backgroundColor: uiTheme.colors.background,
   },
   emptyBox: {
     flex: 1,
@@ -200,12 +200,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
     textAlign: "center",
   },
   emptySub: {
     fontSize: 13,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
     textAlign: "center",
   },
   avatar: {
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#dcfce7",
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },

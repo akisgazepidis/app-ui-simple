@@ -87,7 +87,6 @@ class User(Base):
     business_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     vat_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     region: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     onboarding_completed: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
@@ -99,6 +98,8 @@ class User(Base):
     farms: Mapped[list["Farm"]] = relationship(back_populates="owner")
     bids: Mapped[list["Bid"]] = relationship(back_populates="buyer")
     orders: Mapped[list["Order"]] = relationship(back_populates="buyer")
+    avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cover_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Farm(Base):

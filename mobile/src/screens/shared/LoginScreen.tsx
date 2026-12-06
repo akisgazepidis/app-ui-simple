@@ -13,6 +13,7 @@ import {
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { User } from "../../types";
+import { uiTheme } from "../../theme/uiTheme";
 
 interface LoginScreenProps {
   onSuccess: (user: User) => void;
@@ -136,40 +137,40 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
     justifyContent: "center",
     padding: 20,
   },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 20,
     gap: 12,
-    elevation: 2,
   },
   title: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   subtitle: {
     fontSize: 14,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
     marginBottom: 4,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    backgroundColor: "#fff",
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.surface,
   },
   primaryBtn: {
-    backgroundColor: "#15803d",
+    backgroundColor: uiTheme.colors.primary,
     paddingVertical: 14,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
     alignItems: "center",
     marginTop: 6,
   },
@@ -177,7 +178,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   primaryBtnText: {
-    color: "#ffffff",
+    color: uiTheme.colors.surface,
     fontSize: 16,
     fontWeight: "700",
   },
@@ -186,7 +187,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   switchText: {
-    color: "#15803d",
+    color: uiTheme.colors.primary,
     fontWeight: "600",
     fontSize: 14,
   },

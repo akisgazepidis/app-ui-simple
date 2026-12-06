@@ -5,6 +5,7 @@ import { User } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { useLayoutEffect } from "react";
 import { useNavigation } from "@react-navigation/native";
+import { uiTheme } from "../../theme/uiTheme";
 
 interface SettingsScreenProps {
   user: User;
@@ -116,7 +117,7 @@ export default function SettingsScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: uiTheme.colors.background,
   },
   headerCard: {
     flexDirection: "row",
@@ -124,21 +125,22 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 18,
+    backgroundColor: uiTheme.colors.surfaceSoft,
     borderBottomWidth: 1,
-    borderBottomColor: "#f3f4f6",
+    borderBottomColor: uiTheme.colors.outline,
   },
   avatarCircle: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#dcfce7",
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   name: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   menuList: {
     paddingTop: 4,
@@ -151,7 +153,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 15,
     borderBottomWidth: 1,
-    borderBottomColor: "#f3f4f6",
+    borderBottomColor: uiTheme.colors.outline,
   },
   menuRow: {
     flexDirection: "row",
@@ -160,8 +162,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 15,
     borderBottomWidth: 1,
-    borderBottomColor: "#f3f4f6",
-    backgroundColor: "#ffffff",
+    borderBottomColor: uiTheme.colors.outline,
+    backgroundColor: "transparent",
   },
   menuRowLeft: {
     flexDirection: "row",
@@ -171,7 +173,7 @@ const styles = StyleSheet.create({
   menuText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   languageOptions: {
     flexDirection: "row",
@@ -180,22 +182,22 @@ const styles = StyleSheet.create({
   languageButton: {
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 8,
+    borderRadius: uiTheme.radius.pill,
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    backgroundColor: "#ffffff",
+    borderColor: uiTheme.colors.outline,
+    backgroundColor: uiTheme.colors.surface,
   },
   languageButtonSelected: {
-    borderColor: "#15803d",
-    backgroundColor: "#dcfce7",
+    borderColor: uiTheme.colors.primary,
+    backgroundColor: uiTheme.colors.primarySoft,
   },
   languageButtonText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#4b5563",
+    color: uiTheme.colors.muted,
   },
   languageButtonTextSelected: {
-    color: "#15803d",
+    color: uiTheme.colors.primary,
   },
   logoutText: {
     fontSize: 15,

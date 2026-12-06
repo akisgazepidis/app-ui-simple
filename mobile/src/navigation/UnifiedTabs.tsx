@@ -17,6 +17,7 @@ import CategoryHarvestsScreen from "../screens/buyer/CategoryHarvestsScreen";
 import type { CatalogSearchItem, Farm, Product, User } from "../types";
 import type { EarthCategory } from "../data/earthProductCategories";
 import { useLanguage } from "../i18n/LanguageContext";
+import { uiTheme } from "../theme/uiTheme";
 
 type ScreenKey = "home" | UnifiedTabKey;
 
@@ -182,7 +183,7 @@ export default function UnifiedTabs({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   screenArea: {
     flex: 1,
@@ -192,10 +193,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "flex-end",
     paddingHorizontal: 24,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   settingsButton: {
-    padding: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: uiTheme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
   },
   backButton: {
     alignSelf: "flex-start",

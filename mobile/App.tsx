@@ -18,6 +18,7 @@ import ProductDetailScreen from "./src/screens/buyer/ProductDetailScreen";
 import { LanguageProvider, useLanguage } from "./src/i18n/LanguageContext";
 import UnifiedTabs from "./src/navigation/UnifiedTabs";
 import MyFarmersScreen from "./src/screens/buyer/MyFarmersScreen";
+import { uiTheme } from "./src/theme/uiTheme";
 
 type RootStackParamList = {
   Login: undefined;
@@ -107,7 +108,7 @@ function AppContent() {
   if (booting) {
     return (
       <View style={styles.bootContainer}>
-        <ActivityIndicator size="large" color="#15803d" />
+        <ActivityIndicator size="large" color={uiTheme.colors.primary} />
       </View>
     );
   }
@@ -119,9 +120,18 @@ function AppContent() {
           initialRouteName={initialRoute}
           screenOptions={({ navigation }) => ({
             headerBackTitle: "",
+            headerStyle: {
+              backgroundColor: uiTheme.colors.background,
+            },
+            headerTintColor: uiTheme.colors.primary,
+            headerTitleStyle: {
+              color: uiTheme.colors.text,
+              fontWeight: "700",
+            },
+            headerShadowVisible: false,
             headerLeft: ({ tintColor }) => (
               <HeaderBackButton
-                tintColor={tintColor ?? "#111827"}
+                tintColor={tintColor ?? uiTheme.colors.primary}
                 displayMode="minimal"
                 onPress={() => {
                   const user = currentUser ?? initialParams?.user;
@@ -432,6 +442,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
 });

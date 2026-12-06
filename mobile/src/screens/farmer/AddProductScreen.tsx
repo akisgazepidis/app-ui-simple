@@ -18,6 +18,7 @@ import { getProductsByCategory } from "../../data/earthProducts";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Farm } from "../../types";
 import { getProductVarieties } from "../../data/earthProductVarieties";
+import { uiTheme } from "../../theme/uiTheme";
 
 const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
   Φρούτα: "categoryFruits",
@@ -380,7 +381,7 @@ export default function AddProductScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   content: {
     padding: 16,
@@ -394,39 +395,36 @@ const styles = StyleSheet.create({
   backBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.primarySoft,
   },
   backText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: uiTheme.colors.primary,
   },
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   topBarSpacer: {
     width: 60,
   },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 14,
     gap: 10,
-    elevation: 2,
   },
   label: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   hintText: {
     fontSize: 13,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
   },
   pillsRow: {
     gap: 8,
@@ -435,29 +433,29 @@ const styles = StyleSheet.create({
   pill: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: "#f9fafb",
+    borderRadius: uiTheme.radius.pill,
+    backgroundColor: uiTheme.colors.surface,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: uiTheme.colors.outline,
   },
   pillActive: {
-    backgroundColor: "#15803d",
-    borderColor: "#15803d",
+    backgroundColor: uiTheme.colors.primarySoft,
+    borderColor: uiTheme.colors.primarySoft,
   },
   pillText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: uiTheme.colors.text,
   },
   pillTextActive: {
-    color: "#ffffff",
+    color: uiTheme.colors.primary,
   },
   dropdown: {
     minHeight: 44,
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
-    backgroundColor: "#ffffff",
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.surface,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
@@ -466,50 +464,51 @@ const styles = StyleSheet.create({
   dropdownText: {
     flex: 1,
     fontSize: 14,
-    color: "#1f2937",
+    color: uiTheme.colors.text,
   },
   dropdownOptions: {
     maxHeight: 220,
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
-    backgroundColor: "#ffffff",
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.surface,
   },
   dropdownOption: {
     paddingHorizontal: 12,
     paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: "#f3f4f6",
+    borderBottomColor: uiTheme.colors.outline,
   },
   dropdownOptionActive: {
-    backgroundColor: "#dcfce7",
+    backgroundColor: uiTheme.colors.primarySoft,
   },
   dropdownOptionText: {
     fontSize: 14,
-    color: "#1f2937",
+    color: uiTheme.colors.text,
   },
   dropdownOptionTextActive: {
-    color: "#15803d",
+    color: uiTheme.colors.primary,
     fontWeight: "700",
   },
   input: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    backgroundColor: "#ffffff",
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.surface,
   },
   saveBtn: {
-    backgroundColor: "#15803d",
+    backgroundColor: uiTheme.colors.primary,
     paddingVertical: 13,
-    borderRadius: 12,
+    borderRadius: uiTheme.radius.control,
     alignItems: "center",
     marginTop: 4,
   },
   saveBtnText: {
-    color: "#ffffff",
+    color: uiTheme.colors.surface,
     fontWeight: "700",
     fontSize: 15,
   },

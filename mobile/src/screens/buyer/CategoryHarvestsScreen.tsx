@@ -19,6 +19,7 @@ import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons"
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch } from "../../types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { uiTheme } from "../../theme/uiTheme";
 
 const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
   "Φρούτα": "categoryFruits",
@@ -259,7 +260,7 @@ export default function CategoryHarvestsScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   header: {
     minHeight: 52,
@@ -267,11 +268,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   headerButton: {
     width: 40,
     height: 40,
+    borderRadius: 20,
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -280,7 +283,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 17,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   content: {
     padding: 16,
@@ -294,10 +297,8 @@ const styles = StyleSheet.create({
     width: 82,
     height: 108,
     padding: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    backgroundColor: "#ffffff",
+    borderRadius: uiTheme.radius.card,
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
@@ -308,17 +309,15 @@ const styles = StyleSheet.create({
   categoryText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#1f2937",
+    color: uiTheme.colors.text,
     textAlign: "center",
   },
   productCard: {
     width: 82,
     height: 75,
     padding: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    backgroundColor: "#ffffff",
+    borderRadius: uiTheme.radius.card,
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
@@ -329,28 +328,27 @@ const styles = StyleSheet.create({
   productText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#1f2937",
+    color: uiTheme.colors.text,
     textAlign: "center",
   },
   activeCard: {
-    backgroundColor: "#15803d",
-    borderColor: "#15803d",
+    backgroundColor: uiTheme.colors.primarySoft,
   },
   activeText: {
-    color: "#ffffff",
+    color: uiTheme.colors.primary,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   emptyCard: {
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: "#ffffff",
+    borderRadius: uiTheme.radius.card,
+    backgroundColor: uiTheme.colors.surfaceSoft,
   },
   emptyText: {
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
     fontSize: 14,
   },
   batchCard: {
@@ -358,16 +356,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 14,
-    borderRadius: 14,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderRadius: uiTheme.radius.card,
+    backgroundColor: "transparent",
   },
   batchIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 12,
-    backgroundColor: "#f0fdf4",
+    borderRadius: 24,
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -379,17 +375,17 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   batchName: {
-    color: "#111827",
+    color: uiTheme.colors.text,
     fontSize: 15,
     fontWeight: "700",
   },
   batchPrice: {
-    color: "#15803d",
+    color: uiTheme.colors.primary,
     fontSize: 13,
     fontWeight: "700",
   },
   batchMeta: {
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
     fontSize: 12,
   },
 });

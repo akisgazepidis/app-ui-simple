@@ -14,6 +14,7 @@ import { api } from "../../api/client";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, Farm, FarmerProfile } from "../../types";
 import { getProductEmoji } from "../../data/earthProductIcons";
+import { uiTheme } from "../../theme/uiTheme";
 
 interface FarmerCropScreenProps {
   farmerId: number;
@@ -254,7 +255,7 @@ export default function FarmerCropScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f7f9",
+    backgroundColor: uiTheme.colors.background,
   },
   content: {
     paddingHorizontal: 16,
@@ -264,6 +265,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    backgroundColor: uiTheme.colors.background,
   },
   topLogoutRow: {
     flexDirection: "row",
@@ -274,25 +276,21 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   editBatchesBtnActive: {
-    backgroundColor: "#15803d",
-    borderColor: "#15803d",
+    backgroundColor: uiTheme.colors.primary,
   },
   headerButtonSpacer: {
     width: 36,
     height: 36,
   },
   headerCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 16,
-    elevation: 1,
   },
   headerCardRow: {
     flexDirection: "row",
@@ -302,18 +300,16 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   list: {
     gap: 10,
   },
   batchCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 14,
     gap: 8,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
   },
   cardTopRow: {
     flexDirection: "row",
@@ -323,10 +319,8 @@ const styles = StyleSheet.create({
   productIconBox: {
     width: 36,
     height: 36,
-    borderRadius: 9,
-    backgroundColor: "#dcfce7",
-    borderWidth: 1,
-    borderColor: "#86efac",
+    borderRadius: 18,
+    backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -345,21 +339,21 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.text,
   },
   statusBadge: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#15803d",
-    backgroundColor: "#dcfce7",
+    color: uiTheme.colors.primary,
+    backgroundColor: uiTheme.colors.primarySoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: uiTheme.radius.pill,
   },
   farmLabel: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#374151",
+    color: uiTheme.colors.muted,
   },
   deleteBatchBtn: {
     width: 36,
@@ -380,26 +374,26 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
-    color: "#4b5563",
+    color: uiTheme.colors.muted,
   },
   priceText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#111827",
+    color: uiTheme.colors.primary,
   },
   dateText: {
     fontSize: 12,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
   },
   emptyCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 20,
     alignItems: "center",
   },
   emptyText: {
     fontSize: 14,
-    color: "#6b7280",
+    color: uiTheme.colors.muted,
   },
   screenHeader: {
     gap: 4,

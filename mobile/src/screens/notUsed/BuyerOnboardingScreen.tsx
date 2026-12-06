@@ -97,14 +97,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#f6f7f9",
-    justifyContent: "center",
     padding: 20,
+    justifyContent: "center",
   },
   card: {
     backgroundColor: "#ffffff",
     borderRadius: 16,
     padding: 20,
-    gap: 12,
+    gap: 10,
     elevation: 2,
   },
   kicker: {
@@ -128,13 +128,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#374151",
+    marginTop: 4,
   },
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",
     borderRadius: 10,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 11,
     fontSize: 15,
     backgroundColor: "#fff",
   },
@@ -143,7 +144,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: "center",
-    marginTop: 6,
+    marginTop: 8,
   },
   btnDisabled: {
     opacity: 0.6,

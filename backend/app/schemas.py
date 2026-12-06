@@ -104,9 +104,13 @@ class FarmerProfileResponse(BaseModel):
     full_name: str
     region: str | None = None
     avatar_url: str | None = None
+    cover_url: str | None = None
     farms: list[FarmWithProductsResponse] = []
-
     model_config = ConfigDict(from_attributes=True)
+
+
+class CoverPhotoResponse(BaseModel):
+    cover_url: str
 
 
 class CatalogSearchItem(BaseModel):

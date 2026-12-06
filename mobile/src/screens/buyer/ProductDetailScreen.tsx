@@ -14,6 +14,7 @@ import {
 import { api } from "../../api/client";
 import type { Batch, CatalogSearchItem } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
+import { uiTheme } from "../../theme/uiTheme";
 
 interface ProductDetailScreenProps {
   item: CatalogSearchItem;
@@ -276,14 +277,19 @@ export default function ProductDetailScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f6f7f9" },
-  content: { padding: 16, gap: 14 },
+  container: {
+    flex: 1,
+    backgroundColor: uiTheme.colors.background,
+  },
+  content: {
+    padding: 16,
+    gap: 14,
+  },
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
     padding: 16,
     gap: 10,
-    elevation: 2,
   },
   headerRow: {
     flexDirection: "row",
@@ -291,63 +297,105 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  title: { fontSize: 22, fontWeight: "700", color: "#111827", flex: 1 },
+  title: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+    flex: 1,
+  },
   badge: {
-    backgroundColor: "#dcfce7",
+    backgroundColor: uiTheme.colors.primarySoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: uiTheme.radius.pill,
   },
-  badgeText: { color: "#15803d", fontWeight: "700", fontSize: 12 },
-  sectionTitle: { fontSize: 17, fontWeight: "700", color: "#111827" },
+  badgeText: {
+    color: uiTheme.colors.primary,
+    fontWeight: "700",
+    fontSize: 12,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
   infoRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     paddingVertical: 4,
     borderBottomWidth: 1,
-    borderBottomColor: "#f3f4f6",
+    borderBottomColor: uiTheme.colors.outline,
   },
-  label: { fontSize: 14, color: "#6b7280" },
-  value: { fontSize: 14, fontWeight: "600", color: "#111827" },
+  label: {
+    fontSize: 14,
+    color: uiTheme.colors.muted,
+  },
+  value: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: uiTheme.colors.text,
+  },
   secondaryBtn: {
     marginTop: 6,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: uiTheme.colors.primary,
     alignItems: "center",
   },
-  secondaryBtnText: { color: "#15803d", fontWeight: "600", fontSize: 14 },
-  emptyText: { fontSize: 13, color: "#6b7280" },
+  secondaryBtnText: {
+    color: uiTheme.colors.primary,
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  emptyText: {
+    fontSize: 13,
+    color: uiTheme.colors.muted,
+  },
   batchOption: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
     padding: 12,
     gap: 4,
   },
   batchOptionActive: {
-    borderColor: "#15803d",
-    backgroundColor: "#f0fdf4",
+    borderColor: uiTheme.colors.primary,
+    backgroundColor: uiTheme.colors.primarySoft,
   },
-  batchTop: { flexDirection: "row", justifyContent: "space-between" },
-  batchTitle: { fontSize: 14, fontWeight: "700", color: "#111827" },
-  batchPrice: { fontSize: 14, fontWeight: "700", color: "#15803d" },
-  batchMeta: { fontSize: 12, color: "#4b5563" },
+  batchTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  batchTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  batchPrice: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: uiTheme.colors.primary,
+  },
+  batchMeta: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
+  },
   inputLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: uiTheme.colors.text,
     marginTop: 2,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 10,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    backgroundColor: "#fff",
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.surface,
   },
   textArea: {
     minHeight: 72,
@@ -357,20 +405,34 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#f0fdf4",
+    backgroundColor: uiTheme.colors.primarySoft,
     padding: 12,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
     marginTop: 4,
   },
-  totalLabel: { fontSize: 14, fontWeight: "600", color: "#166534" },
-  totalValue: { fontSize: 18, fontWeight: "700", color: "#15803d" },
+  totalLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: uiTheme.colors.primary,
+  },
+  totalValue: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: uiTheme.colors.primary,
+  },
   primaryBtn: {
-    backgroundColor: "#15803d",
+    backgroundColor: uiTheme.colors.primary,
     paddingVertical: 14,
-    borderRadius: 10,
+    borderRadius: uiTheme.radius.control,
     alignItems: "center",
     marginTop: 6,
   },
-  btnDisabled: { opacity: 0.6 },
-  primaryBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  btnDisabled: {
+    opacity: 0.6,
+  },
+  primaryBtnText: {
+    color: uiTheme.colors.surface,
+    fontSize: 16,
+    fontWeight: "700",
+  },
 });
