@@ -57,48 +57,6 @@ def psql_query(sql: str) -> str:
     return res.stdout.strip()
 
 
-def find_bid_endpoint_and_fields() -> tuple[str, dict]:
-    with urllib.request.urlopen(BASE + "/openapi.json") as r:
-        spec = json.loads(r.read().decode())
-    for path, methods in spec.get("paths", {}).items():
-        if "bid" in path.lower() and "post" in methods:
-            post_spec = methods["post"]
-            body_props = {}
-            req_body = post_spec.get("requestBody", {})
-            content = req_body.get("content", {}).get("application/json", {})
-            schema = content.get("schema", {})
-            ref = schema.get("$ref", "")
-            if ref.startswith("#/components/schemas/"):
-                s_name = ref.split("/")[-1]
-                body_props = spec.get("components", {}).get("schemas", {}).get(s_name, {}).get("properties", {})
-            sample = {}
-            for k, prop in body_props.items():
-                if "batch" in k:
-                    sample[k] = 1
-                elif "quantity" in k or "kg" in k:
-                    sample[k] = 100.0
-                elif "price" in k:
-                    sample[k] = 2.5
-                elif prop.get("type") == "integer":
-                    sample[k] = 1
-                elif prop.get("type") == "number":
-                    sample[k] = 10.0
-                elif prop.get("type") == "string":
-                    sample[k] = "test"
-            return path.replace("{batch_id}", "1"), sample
-    raise RuntimeError("No POST bid endpoint found in /openapi.json")
-
-
-def get_or_create_pending_bid_id(buyer_token: str) -> int:
-    existing = psql_query("SELECT id FROM bids WHERE status = 'PENDING' ORDER BY id ASC LIMIT 1;")
-    if existing:
-        return int(existing.splitlines()[0].strip())
-    bid_path, sample_payload = find_bid_endpoint_and_fields()
-    st, body = api_req("POST", bid_path, buyer_token, sample_payload)
-    assert st in (200, 201), f"Failed creating bid via {bid_path}: {st} {body}"
-    return int(body["id"])
-
-
 farmer_token = login("farmer2@example.com", "Password123!")
 
 # 1. Auth & 404 & enum validation
@@ -117,7 +75,7 @@ for target in ["OUT_FOR_DELIVERY", "DROPPED_OFF", "PENDING_DROPOFF"]:
     print(f"Delivered -> {target}:", st, body)
     assert st == 400, f"Expected 400 from DELIVERED to {target}, got {st}"
 
-# 3. Create fresh order+shipment via accept
+# 3. Create fresh order+shipment via a direct purchase
 buyer_token = None
 for email in ["buyer@example.com", "buyer1@example.com", "buyer2@example.com"]:
     try:
@@ -127,15 +85,12 @@ for email in ["buyer@example.com", "buyer1@example.com", "buyer2@example.com"]:
         continue
 
 if buyer_token:
-    bid_id = get_or_create_pending_bid_id(buyer_token)
-    st, acc = api_req("POST", f"/bids/{bid_id}/accept", farmer_token)
-    print("Accept fresh bid:", st, acc)
-    if st == 200:
-        order_id = acc.get("order_id") or acc.get("id")
+    st, order = api_req("POST", "/batches/1/orders", buyer_token, {"quantity_kg": 100.0})
+    print("Fresh purchase:", st, order)
+    if st in (200, 201):
+        order_id = order["id"]
         token_row = psql_query(
             f"SELECT s.tracking_token, s.order_id FROM shipments s WHERE s.order_id = {order_id} LIMIT 1;"
-            if isinstance(order_id, int) and order_id != bid_id
-            else f"SELECT s.tracking_token, s.order_id FROM shipments s JOIN orders o ON o.id = s.order_id WHERE o.bid_id = {bid_id} LIMIT 1;"
         )
         if token_row:
             fresh_token, fresh_order_id = [x.strip() for x in token_row.split("|")]

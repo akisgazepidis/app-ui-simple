@@ -55,15 +55,10 @@ buyer_email = psql_query("SELECT email FROM users WHERE role = 'BUYER' ORDER BY 
 farmer_token = login(farmer_email, "Password123!")
 buyer_token = login(buyer_email, "Password123!")
 
-# 1. Create & accept bid
-st_b, bid = api_req("POST", "/batches/1/bids", buyer_token, {"quantity_kg": 100.0, "offered_price_per_kg": 3.0})
-assert st_b in (200, 201), f"Bid failed: {st_b} {bid}"
-
-st_acc, acc = api_req("POST", f"/bids/{bid['id']}/accept", farmer_token, {})
-assert st_acc in (200, 201), f"Accept failed: {st_acc} {acc}"
-
-order_id = psql_query(f"SELECT id FROM orders WHERE bid_id = {bid['id']} ORDER BY id DESC LIMIT 1;")
-assert order_id, f"No order found for bid {bid['id']}"
+# 1. Buy directly (creates the order and its shipment)
+st_o, order = api_req("POST", "/batches/1/orders", buyer_token, {"quantity_kg": 100.0})
+assert st_o in (200, 201), f"Purchase failed: {st_o} {order}"
+order_id = order["id"]
 
 token = psql_query(f"SELECT tracking_token FROM shipments WHERE order_id = {order_id};")
 assert token, f"No shipment found for order {order_id}"

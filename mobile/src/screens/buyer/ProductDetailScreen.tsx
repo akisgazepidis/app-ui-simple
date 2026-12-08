@@ -7,10 +7,14 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import PriceBreakdown from "../../components/PriceBreakdown";
+import { usePricing } from "../../hooks/usePricing";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import { Text, TextInput } from "../../components/FixedText";
-import { api } from "../../api/client";
+import { api, type DeliveryDetails } from "../../api/client";
+import { lotLabel } from "../../utils/batchLabels";
+import CheckoutModal, { type CheckoutItem } from "../../components/CheckoutModal";
 import type { Batch, CatalogSearchItem } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
@@ -33,11 +37,15 @@ export default function ProductDetailScreen({
   onPurchaseSuccess,
 }: ProductDetailScreenProps) {
   const { t } = useLanguage();
+  const pricing = usePricing();
 
   const [batches, setBatches] = useState<Batch[]>([]);
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
   const [loadingBatches, setLoadingBatches] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [checkout, setCheckout] = useState<
+    (CheckoutItem & { batchId: number }) | null
+  >(null);
 
   const [quantityKg, setQuantityKg] = useState("");
 
@@ -95,25 +103,25 @@ export default function ProductDetailScreen({
     const productsTotal =
       quantity * Number(selectedBatch.starting_price_per_kg);
 
-    // The purchase is final, so ask before placing it.
-    Alert.alert(
-      t("confirmPurchaseTitle"),
-      `${item.product_name}: ${quantity} kg\n${t("productsTotal")}: ${productsTotal.toFixed(2)} €\n\n${t("shippingAddedNote")}\n${t("confirmPurchasePrompt")}`,
-      [
-        { text: t("cancel"), style: "cancel" },
-        {
-          text: t("buyNow"),
-          onPress: () => void placeOrder(selectedBatch.id, quantity),
-        },
-      ]
-    );
+    setCheckout({
+      batchId: selectedBatch.id,
+      productName: item.product_name,
+      variety: selectedBatch.variety,
+      quantityKg: quantity,
+      productsTotal,
+    });
   };
 
-  const placeOrder = async (batchId: number, quantity: number) => {
+  const placeOrder = async (delivery: DeliveryDetails) => {
+    if (!checkout) return;
     setSubmitting(true);
 
     try {
-      const order = await api.createOrder(batchId, { quantity_kg: quantity });
+      const order = await api.createOrder(checkout.batchId, {
+        quantity_kg: checkout.quantityKg,
+        delivery,
+      });
+      setCheckout(null);
 
       Alert.alert(
         t("success"),
@@ -191,7 +199,7 @@ export default function ProductDetailScreen({
                 >
                   <View style={styles.batchTop}>
                     <Text style={styles.batchTitle}>
-                      {t("batch")} #{batch.id}
+                      {lotLabel(batch, t) || `${t("batch")} #${batch.id}`}
                       {batch.variety ? ` • ${batch.variety}` : ""}
                     </Text>
                     <Text style={styles.batchPrice}>
@@ -234,11 +242,7 @@ export default function ProductDetailScreen({
               : t("selectBatch")}
           </Text>
 
-          <View style={styles.totalBox}>
-            <Text style={styles.totalLabel}>{t("productsTotal")}:</Text>
-            <Text style={styles.totalValue}>{totalCost.toFixed(2)} €</Text>
-          </View>
-          <Text style={styles.shippingNote}>{t("shippingAddedNote")}</Text>
+          <PriceBreakdown productsTotal={totalCost} pricing={pricing} />
 
           <Pressable
             style={[styles.primaryBtn, submitting && styles.btnDisabled]}
@@ -253,6 +257,12 @@ export default function ProductDetailScreen({
           </Pressable>
         </View>
       </ScrollView>
+      <CheckoutModal
+        item={checkout}
+        pricing={pricing}
+        onClose={() => setCheckout(null)}
+        onConfirm={placeOrder}
+      />
     </View>
   );
 }
@@ -377,29 +387,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: uiTheme.colors.text,
     backgroundColor: uiTheme.colors.surface,
-  },
-  shippingNote: {
-    fontSize: 12,
-    color: uiTheme.colors.muted,
-  },
-  totalBox: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: uiTheme.colors.primarySoft,
-    padding: 12,
-    borderRadius: uiTheme.radius.control,
-    marginTop: 4,
-  },
-  totalLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: uiTheme.colors.primary,
-  },
-  totalValue: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: uiTheme.colors.primary,
   },
   primaryBtn: {
     backgroundColor: uiTheme.colors.primary,

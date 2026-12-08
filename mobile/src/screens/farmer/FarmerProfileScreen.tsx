@@ -17,7 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { Farm, FarmerProfile, Product } from "../../types";
-import { getProductEmoji } from "../../data/earthProductIcons";
+import RoleToggle, { type AppMode } from "../../components/RoleToggle";
+import { ProductIcon } from "../../components/ProductIcon";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -25,6 +26,7 @@ import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdow
 import { getGreekRegionalUnit } from "../../data/greeceRegions";
 import type { GreekRegionalUnit } from "../../data/greeceRegions";
 import { uiTheme } from "../../theme/uiTheme";
+import StarRating from "../../components/StarRating";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
 const SHEET_OVERLAP = 28;
@@ -43,6 +45,9 @@ interface FarmerProfileScreenProps {
     product: Product;
   }) => void;
   onOpenSettings?: () => void;
+  /** Given only on the farmer's own tab: shows the buyer/farmer switch. */
+  mode?: AppMode;
+  onChangeMode?: (mode: AppMode) => void;
 }
 
 export default function FarmerProfileScreen({
@@ -53,6 +58,8 @@ export default function FarmerProfileScreen({
   onNavigateAddProduct,
   onNavigateAddBatch,
   onOpenSettings,
+  mode,
+  onChangeMode,
 }: FarmerProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -89,7 +96,7 @@ export default function FarmerProfileScreen({
   const [addingFarm, setAddingFarm] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
 
-  const [showEditFarm, setShowEditFarm] = useState(false);
+  const [editFarmId, setEditFarmId] = useState<number | null>(null);
   const [savingFarm, setSavingFarm] = useState(false);
   const [editFarmName, setEditFarmName] = useState("");
   const [editFarmRegion, setEditFarmRegion] = useState<GreekRegionalUnit | "">(
@@ -385,23 +392,27 @@ export default function FarmerProfileScreen({
     }
   };
 
-  const handleOpenEditFarm = () => {
-    if (!activeFarm) return;
+  const handleToggleEditFarm = (farm: Farm) => {
+    if (editFarmId === farm.id) {
+      setEditFarmId(null);
+      return;
+    }
 
-    setEditFarmName(activeFarm.name);
-    setEditFarmRegion(getGreekRegionalUnit(activeFarm.region));
-    setEditFarmMunicipality(activeFarm.municipality ?? "");
+    setEditFarmName(farm.name);
+    setEditFarmRegion(getGreekRegionalUnit(farm.region));
+    setEditFarmMunicipality(farm.municipality ?? "");
     setEditFarmAltitude(
-      activeFarm.altitude_m != null ? String(activeFarm.altitude_m) : ""
+      farm.altitude_m != null ? String(farm.altitude_m) : ""
     );
-    setEditFarmCertifications(activeFarm.certifications ?? "");
-    setEditFarmHubName(activeFarm.hub_name ?? "");
+    setEditFarmCertifications(farm.certifications ?? "");
+    setEditFarmHubName(farm.hub_name ?? "");
     setShowAddFarm(false);
-    setShowEditFarm(true);
+    handleCloseEditProduct();
+    setEditFarmId(farm.id);
   };
 
   const handleSaveFarm = async () => {
-    if (!activeFarm) return;
+    if (editFarmId == null) return;
 
     const name = editFarmName.trim();
     const region = editFarmRegion.trim();
@@ -422,7 +433,7 @@ export default function FarmerProfileScreen({
     setSavingFarm(true);
 
     try {
-      await api.updateFarm(activeFarm.id, {
+      await api.updateFarm(editFarmId, {
         name,
         region,
         municipality: editFarmMunicipality.trim() || null,
@@ -431,7 +442,8 @@ export default function FarmerProfileScreen({
         hub_name: editFarmHubName.trim() || null,
       });
 
-      setShowEditFarm(false);
+      setEditFarmId(null);
+      setEditProductsFarmId(null);
       await loadProfile(false);
       Alert.alert(t("success"), t("farmUpdatedMessage"));
     } catch (err: any) {
@@ -669,54 +681,18 @@ export default function FarmerProfileScreen({
             <View style={styles.heroInfo}>
               <Text style={styles.heroName}>{profile.full_name}</Text>
 
-              {activeFarm?.region ||
-              profile.region ||
-              activeFarm?.altitude_m != null ? (
-                <View style={styles.heroRegionRow}>
-                  {activeFarm?.region || profile.region ? (
-                    <>
-                      <Ionicons
-                        name="location-outline"
-                        size={23}
-                        color={uiTheme.colors.surface}
-                      />
-                      <Text style={styles.heroRegion}>
-                        {activeFarm?.region ?? profile.region}
-                      </Text>
-                    </>
-                  ) : null}
-
-                  {activeFarm?.altitude_m != null ? (
-                    <>
-                      <MaterialCommunityIcons
-                        name="image-filter-hdr"
-                        size={24}
-                        color={uiTheme.colors.surface}
-                      />
-                      <Text style={styles.heroRegion}>
-                        {activeFarm.altitude_m} m
-                      </Text>
-                    </>
-                  ) : null}
-
-                  {isOwner && activeFarm ? (
-                    <Pressable
-                      style={styles.heroFarmEditBtn}
-                      onPress={handleOpenEditFarm}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("editFarmAccessibility")}
-                      hitSlop={8}
-                    >
-                      <Ionicons
-                        name="create-outline"
-                        size={23}
-                        color={uiTheme.colors.primary}
-                      />
-                    </Pressable>
-                  ) : null}
-
-                </View>
-              ) : null}
+              <View style={styles.heroRatingRow}>
+                <StarRating
+                  value={profile.rating_average ?? 0}
+                  size={17}
+                  emptyColor="rgba(255, 255, 255, 0.75)"
+                />
+                <Text style={styles.heroRatingText}>
+                  {profile.rating_count
+                    ? `${(profile.rating_average ?? 0).toFixed(1)} (${profile.rating_count})`
+                    : t("noRatingsYet")}
+                </Text>
+              </View>
             </View>
           </Animated.View>
         </View>
@@ -760,7 +736,6 @@ export default function FarmerProfileScreen({
                             styles.chromeTabText,
                             isSelected && styles.chromeTabTextActive,
                           ]}
-                          numberOfLines={1}
                         >
                           {farm.name}
                         </Text>
@@ -852,83 +827,6 @@ export default function FarmerProfileScreen({
               </View>
             ) : null}
 
-            {isOwner && showEditFarm && activeFarm ? (
-              <View style={styles.farmFormCard}>
-                <Text style={styles.cardTitle}>
-                  {t("editFarmAccessibility")}
-                </Text>
-
-                <TextInput
-                  style={styles.input}
-                  placeholder={t("farmNamePlaceholder")}
-                  value={editFarmName}
-                  onChangeText={setEditFarmName}
-                />
-
-                <GreekRegionalUnitDropdown
-                  value={editFarmRegion}
-                  onChange={(unit) => setEditFarmRegion(unit)}
-                  placeholder={t("regionalUnitPlaceholder")}
-                  onOpen={(view) =>
-                    revealViewInScroll(
-                      scrollRef.current,
-                      scrollYRef.current,
-                      view,
-                      insets.top + 80
-                    )
-                  }
-                />
-
-                <TextInput
-                  style={styles.input}
-                  placeholder={t("municipalityPlaceholder")}
-                  value={editFarmMunicipality}
-                  onChangeText={setEditFarmMunicipality}
-                />
-
-                <TextInput
-                  style={styles.input}
-                  placeholder={t("altitudeOptionalLabel")}
-                  value={editFarmAltitude}
-                  onChangeText={setEditFarmAltitude}
-                  keyboardType="numeric"
-                />
-
-                <TextInput
-                  style={styles.input}
-                  placeholder={t("certificationsPlaceholder")}
-                  value={editFarmCertifications}
-                  onChangeText={setEditFarmCertifications}
-                />
-
-                <TextInput
-                  style={styles.input}
-                  placeholder={t("collectionPointPlaceholder")}
-                  value={editFarmHubName}
-                  onChangeText={setEditFarmHubName}
-                />
-
-                <View style={styles.editFarmActions}>
-                  <Pressable
-                    style={styles.cancelFarmBtn}
-                    onPress={() => setShowEditFarm(false)}
-                    disabled={savingFarm}
-                  >
-                    <Text style={styles.cancelFarmBtnText}>{t("cancel")}</Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={[styles.primaryBtn, savingFarm && styles.btnDisabled]}
-                    onPress={handleSaveFarm}
-                    disabled={savingFarm}
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      {savingFarm ? t("saving") : t("saveAction")}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
           </View>
 
           <View
@@ -970,24 +868,67 @@ export default function FarmerProfileScreen({
                       farmIndex > 0 && styles.farmSectionHeaderSpaced,
                     ]}
                   >
-                    <Text style={styles.productsHeading} numberOfLines={1}>
-                      {farm.name}
-                    </Text>
+                    <View style={styles.farmHeadingCol}>
+                      <Text style={styles.productsHeading} numberOfLines={1}>
+                        {farm.name}
+                      </Text>
+
+                      {farm.region || farm.altitude_m != null ? (
+                        <View style={styles.farmMetaRow}>
+                          {farm.region ? (
+                            <>
+                              <Ionicons
+                                name="location-outline"
+                                size={16}
+                                color={uiTheme.colors.muted}
+                              />
+                              <Text style={styles.farmMetaText} numberOfLines={1}>
+                                {farm.region}
+                              </Text>
+                            </>
+                          ) : null}
+
+                          {farm.altitude_m != null ? (
+                            <>
+                              <MaterialCommunityIcons
+                                name="image-filter-hdr"
+                                size={16}
+                                color={uiTheme.colors.muted}
+                                style={farm.region ? styles.farmMetaGap : undefined}
+                              />
+                              <Text style={styles.farmMetaText}>
+                                {farm.altitude_m} m
+                              </Text>
+                            </>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
 
                     {isOwner ? (
                       <View style={styles.productHeaderActions}>
-                        <Pressable
-                          style={styles.addProductHeaderBtn}
-                          onPress={() => handleOpenAddProduct(farm.id)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${t("addProductAccessibility")}: ${farm.name}`}
-                        >
-                          <Ionicons
-                            name="add"
-                            size={34}
-                            color={uiTheme.colors.primary}
-                          />
-                        </Pressable>
+                        {editProductsFarmId === farm.id ? (
+                          <Pressable
+                            style={[
+                              styles.editProductsTopRightBtn,
+                              editFarmId === farm.id &&
+                                styles.editFarmHeaderBtnActive,
+                            ]}
+                            onPress={() => handleToggleEditFarm(farm)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t("editFarmAccessibility")}: ${farm.name}`}
+                          >
+                            <Ionicons
+                              name="create-outline"
+                              size={26}
+                              color={
+                                editFarmId === farm.id
+                                  ? uiTheme.colors.surface
+                                  : uiTheme.colors.primary
+                              }
+                            />
+                          </Pressable>
+                        ) : null}
 
                         <Pressable
                           style={[
@@ -997,6 +938,7 @@ export default function FarmerProfileScreen({
                           ]}
                           onPress={() => {
                             handleCloseEditProduct();
+                            setEditFarmId(null);
                             setEditProductsFarmId((previous) =>
                               previous === farm.id ? null : farm.id
                             );
@@ -1018,6 +960,84 @@ export default function FarmerProfileScreen({
                     ) : null}
                   </View>
 
+                  {isOwner && editFarmId === farm.id ? (
+                    <View style={[styles.farmFormCard, styles.inlineFarmForm]}>
+                      <Text style={styles.cardTitle}>
+                        {t("editFarmAccessibility")}
+                      </Text>
+
+                      <TextInput
+                        style={styles.input}
+                        placeholder={t("farmNamePlaceholder")}
+                        value={editFarmName}
+                        onChangeText={setEditFarmName}
+                      />
+
+                      <GreekRegionalUnitDropdown
+                        value={editFarmRegion}
+                        onChange={(unit) => setEditFarmRegion(unit)}
+                        placeholder={t("regionalUnitPlaceholder")}
+                        onOpen={(view) =>
+                          revealViewInScroll(
+                            scrollRef.current,
+                            scrollYRef.current,
+                            view,
+                            insets.top + 80
+                          )
+                        }
+                      />
+
+                      <TextInput
+                        style={styles.input}
+                        placeholder={t("municipalityPlaceholder")}
+                        value={editFarmMunicipality}
+                        onChangeText={setEditFarmMunicipality}
+                      />
+
+                      <TextInput
+                        style={styles.input}
+                        placeholder={t("altitudeOptionalLabel")}
+                        value={editFarmAltitude}
+                        onChangeText={setEditFarmAltitude}
+                        keyboardType="numeric"
+                      />
+
+                      <TextInput
+                        style={styles.input}
+                        placeholder={t("certificationsPlaceholder")}
+                        value={editFarmCertifications}
+                        onChangeText={setEditFarmCertifications}
+                      />
+
+                      <TextInput
+                        style={styles.input}
+                        placeholder={t("collectionPointPlaceholder")}
+                        value={editFarmHubName}
+                        onChangeText={setEditFarmHubName}
+                      />
+
+                      <View style={styles.editFarmActions}>
+                        <Pressable
+                          style={styles.cancelFarmBtn}
+                          onPress={() => setEditFarmId(null)}
+                          disabled={savingFarm}
+                        >
+                          <Text style={styles.cancelFarmBtnText}>{t("cancel")}</Text>
+                        </Pressable>
+
+                        <Pressable
+                          style={[styles.primaryBtn, savingFarm && styles.btnDisabled]}
+                          onPress={handleSaveFarm}
+                          disabled={savingFarm}
+                        >
+                          <Text style={styles.primaryBtnText}>
+                            {savingFarm ? t("saving") : t("saveAction")}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : null}
+
                   {farmProducts.length === 0 ? (
                     <Text style={[styles.emptyText, styles.farmSectionEmpty]}>
                       {t("noFarmProducts")}
@@ -1035,9 +1055,7 @@ export default function FarmerProfileScreen({
                     <React.Fragment key={product.id}>
                     <View style={styles.productRow}>
                       <View style={styles.productIconBox}>
-                        <Text style={styles.productIconText}>
-                          {getProductEmoji(product.name)}
-                        </Text>
+                        <ProductIcon name={product.name} style={styles.productIconText} />
                       </View>
 
                       <View style={styles.productTextCol}>
@@ -1205,6 +1223,29 @@ export default function FarmerProfileScreen({
                     </React.Fragment>
                   );
                 })}
+
+                  {isOwner ? (
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.addProductRow,
+                        pressed && styles.addProductRowPressed,
+                      ]}
+                      onPress={() => handleOpenAddProduct(farm.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t("addProductAccessibility")}: ${farm.name}`}
+                    >
+                      <View style={styles.addProductIconBox}>
+                        <Ionicons
+                          name="add"
+                          size={34}
+                          color={uiTheme.colors.primary}
+                        />
+                      </View>
+                      <Text style={styles.addProductRowText}>
+                        {t("addProductTitle")}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
                   );
                 })}
@@ -1230,6 +1271,11 @@ export default function FarmerProfileScreen({
           pointerEvents="box-none"
           style={[styles.heroInteractionLayer, { height: heroHeight }]}
         >
+          {mode && onChangeMode ? (
+            <View style={[styles.heroModeToggle, { top: Math.max(insets.top, 12) + 2 }]}>
+              <RoleToggle mode={mode} onChange={onChangeMode} />
+            </View>
+          ) : null}
           <View style={[styles.heroActions, { top: Math.max(insets.top, 12) }]}>
             {isOwner ? (
               <Pressable
@@ -1328,6 +1374,10 @@ const styles = StyleSheet.create({
     left: 0,
     backgroundColor: "rgba(17, 24, 39, 0.28)",
   },
+  heroModeToggle: {
+    position: "absolute",
+    left: 16,
+  },
   heroActions: {
     position: "absolute",
     right: 16,
@@ -1365,13 +1415,15 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.surface,
     textAlign: "left",
   },
-  heroRegion: {
-    fontFamily:
-      Platform.OS === "ios" ? "AvenirNext-Medium" : "sans-serif",
-    fontSize: 14,
+  heroRatingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  heroRatingText: {
+    fontSize: 13,
     fontWeight: "600",
     color: uiTheme.colors.surface,
-    textAlign: "left",
   },
   sheetScroll: {
     flex: 1,
@@ -1483,7 +1535,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   chromeTab: {
-    maxWidth: 160,
     paddingHorizontal: 14,
     paddingVertical: 9,
     backgroundColor: uiTheme.colors.background,
@@ -1494,7 +1545,7 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.primarySoft,
   },
   chromeTabText: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "600",
     color: uiTheme.colors.muted,
   },
@@ -1543,6 +1594,13 @@ const styles = StyleSheet.create({
     borderColor: uiTheme.colors.primary,
     alignItems: "center",
     justifyContent: "center",
+  },
+  editFarmHeaderBtnActive: {
+    backgroundColor: uiTheme.colors.primary,
+  },
+  inlineFarmForm: {
+    marginTop: 4,
+    marginBottom: 8,
   },
   editFarmActions: {
     flexDirection: "row",
@@ -1595,10 +1653,27 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: uiTheme.colors.outline,
   },
-  productsHeading: {
+  farmHeadingCol: {
     flexShrink: 1,
     marginRight: 8,
-    fontSize: 15,
+  },
+  farmMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    marginTop: 3,
+  },
+  farmMetaGap: {
+    marginLeft: 8,
+  },
+  farmMetaText: {
+    flexShrink: 1,
+    fontSize: 14,
+    color: uiTheme.colors.muted,
+  },
+  productsHeading: {
+    flexShrink: 1,
+    fontSize: 20,
     fontWeight: "700",
     color: uiTheme.colors.text,
   },
@@ -1607,13 +1682,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  addProductHeaderBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: uiTheme.colors.primarySoft,
+  addProductRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+  },
+  addProductRowPressed: {
+    opacity: 0.6,
+  },
+  addProductIconBox: {
+    width: 92,
+    height: 92,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderStyle: "dashed",
+    borderColor: uiTheme.colors.primary,
     alignItems: "center",
     justifyContent: "center",
+  },
+  addProductRowText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: uiTheme.colors.primary,
   },
   editProductsTopRightBtn: {
     width: 56,
@@ -1640,15 +1731,15 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   productIconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
+    width: 92,
+    height: 92,
+    borderRadius: 22,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   productIconText: {
-    fontSize: 36,
+    fontSize: 58,
     fontWeight: "700",
     color: uiTheme.colors.primary,
   },
@@ -1656,7 +1747,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   productName: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: "600",
     color: uiTheme.colors.text,
   },
@@ -1790,26 +1881,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  heroRegionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-start",
-    gap: 5,
-  },
   chromeTabLabel: {
-    flexShrink: 1,
+    flexShrink: 0,
   },
   chromeTabEditBtn: {
     alignItems: "center",
     justifyContent: "center",
     padding: 2,
-  },
-  heroFarmEditBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "rgba(255, 255, 255, 0.9)",
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

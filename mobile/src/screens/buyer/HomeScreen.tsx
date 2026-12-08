@@ -19,7 +19,9 @@ import {
   EARTH_CATEGORIES,
   EarthCategory,
 } from "../../data/earthProductCategories";
-import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
+import { getCategoryEmoji } from "../../data/earthProductIcons";
+import RoleToggle, { type AppMode } from "../../components/RoleToggle";
+import { ProductIcon } from "../../components/ProductIcon";
 import type { Batch, CatalogSearchItem, FarmerProfile, User } from "../../types";
 import {
   useLanguage,
@@ -40,9 +42,14 @@ interface BuyerCatalogScreenProps {
   onOpenProfile?: () => void;
   onLogout: () => void | Promise<void>;
   onActivateFarmer?: () => void;
+  /** Given only to farmers: shows the buyer/farmer switch. */
+  mode?: AppMode;
+  onChangeMode?: (mode: AppMode) => void;
   onSelectCategory?: (category: EarthCategory) => void;
   /** Opens the search results screen with the typed text. */
   onSubmitSearch?: (query: string) => void;
+  /** A harvest card opens the results screen for its product. */
+  onSelectHarvestProduct?: (productName: string) => void;
 }
 
 const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
@@ -76,9 +83,12 @@ export default function BuyerCatalogScreen({
   user,
   onOpenProfile,
   onSelectBatch,
+  onSelectHarvestProduct,
   onSelectFarmer,
   onLogout,
   onActivateFarmer,
+  mode,
+  onChangeMode,
   onSelectCategory,
   onSubmitSearch,
 }: BuyerCatalogScreenProps) {
@@ -173,14 +183,6 @@ export default function BuyerCatalogScreen({
     );
   };
 
-  const farmNameById = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const item of allCatalogItems) {
-      map.set(item.farm_id, item.farm_name);
-    }
-    return map;
-  }, [allCatalogItems]);
-
   const farmerSuggestions = useMemo(() => {
     const source = (query.trim() ? items : allCatalogItems).filter(
       (item) => !user.farmer_enabled || item.farmer_id !== user.id
@@ -267,9 +269,70 @@ export default function BuyerCatalogScreen({
     }
   };
 
-  const visibleBatches = useMemo(
-    () => batches.filter((batch) => batch.status === "OPEN").slice(0, 10),
-    [batches]
+  // One card per product across all producers' open harvests: the total
+  // kilos available, the lowest price and the earliest harvest date.
+  const harvestProducts = useMemo(() => {
+    const byProduct = new Map<
+      string,
+      { productName: string; totalKg: number; lowestPrice: number; earliestDate: string }
+    >();
+    for (const batch of batches) {
+      if (batch.status !== "OPEN") continue;
+      const price = Number(batch.starting_price_per_kg ?? 0);
+      const kg = Number(batch.remaining_quantity_kg ?? 0);
+      const date = batch.harvest_date ?? "";
+      const current = byProduct.get(batch.product_name);
+      if (!current) {
+        byProduct.set(batch.product_name, {
+          productName: batch.product_name,
+          totalKg: kg,
+          lowestPrice: price,
+          earliestDate: date,
+        });
+      } else {
+        current.totalKg += kg;
+        current.lowestPrice = Math.min(current.lowestPrice, price);
+        if (date && (!current.earliestDate || date < current.earliestDate)) {
+          current.earliestDate = date;
+        }
+      }
+    }
+    return [...byProduct.values()].slice(0, 10);
+  }, [batches]);
+
+  const renderHarvestProductCard = (
+    product: (typeof harvestProducts)[number]
+  ) => (
+    <Pressable
+      key={`harvest-${product.productName}`}
+      style={styles.batchCard}
+      onPress={() => onSelectHarvestProduct?.(product.productName)}
+    >
+      <View style={styles.batchRow}>
+        <View style={styles.batchIconBox}>
+          <ProductIcon name={product.productName} style={styles.batchIconText} />
+        </View>
+
+        <View style={styles.batchInfoCol}>
+          <Text style={styles.suggestionProduct} numberOfLines={1}>
+            {product.productName}
+          </Text>
+
+          <Text style={styles.batchPriceText} numberOfLines={1}>
+            {t("priceFrom")} {product.lowestPrice.toFixed(2)} €/kg
+          </Text>
+
+          <Text style={styles.suggestionMeta} numberOfLines={1}>
+            {product.earliestDate
+              ? `${formatDate(product.earliestDate)} - ${t("today")}`
+              : "\u00A0"}
+          </Text>
+          <Text style={styles.suggestionMeta} numberOfLines={1}>
+            {Number(product.totalKg.toFixed(2))} kg
+          </Text>
+        </View>
+      </View>
+    </Pressable>
   );
 
   return (
@@ -285,7 +348,11 @@ export default function BuyerCatalogScreen({
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.topActionRow}>
-        <View />
+        {mode && onChangeMode ? (
+          <RoleToggle mode={mode} onChange={onChangeMode} />
+        ) : (
+          <View />
+        )}
         <Pressable
           style={styles.accountIconBtn}
           onPress={handleAccountPress}
@@ -494,7 +561,7 @@ export default function BuyerCatalogScreen({
         <View style={styles.sectionBlock}>
           <Text style={styles.sectionTitle}>{t("harvests")}</Text>
 
-          {visibleBatches.length === 0 ? (
+          {harvestProducts.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>{t("noHarvests")}</Text>
             </View>
@@ -505,50 +572,7 @@ export default function BuyerCatalogScreen({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.batchesRow}
             >
-              {visibleBatches.map((batch) => (
-                <Pressable
-                  key={`batch-${batch.id}`}
-                  style={styles.batchCard}
-                  onPress={() => onSelectBatch?.(batch.id)}
-                >
-                  <View style={styles.batchRow}>
-                    <View style={styles.batchIconBox}>
-                      <Text style={styles.batchIconText}>
-                        {getProductEmoji(batch.product_name)}
-                      </Text>
-                      <Text
-                        style={[styles.farmBadge, styles.batchFarmBadge]}
-                        numberOfLines={1}
-                      >
-                        {farmNameById.get(batch.farm_id) ??
-                          `${t("farm")} #${batch.farm_id}`}
-                      </Text>
-                    </View>
-
-                    <View style={styles.batchInfoCol}>
-                      <Text style={styles.suggestionProduct} numberOfLines={1}>
-                        {batch.product_name}
-                      </Text>
-
-                      <Text style={styles.batchPriceText} numberOfLines={1}>
-                        {t("priceFrom")}{" "}
-                        {Number(batch.starting_price_per_kg ?? 0).toFixed(2)} €/kg
-                      </Text>
-
-                      <Text style={styles.suggestionMeta} numberOfLines={1}>
-                        {batch.variety || "\u00A0"}
-                      </Text>
-                      <Text style={styles.suggestionMeta} numberOfLines={1}>
-                        {formatDate(batch.harvest_date) || "\u00A0"}
-                      </Text>
-                      <Text style={styles.suggestionMeta} numberOfLines={1}>
-                        {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
-                      </Text>
-
-                    </View>
-                  </View>
-                </Pressable>
-              ))}
+              {harvestProducts.map(renderHarvestProductCard)}
             </ScrollView>
           )}
         </View>
@@ -679,16 +703,6 @@ const styles = StyleSheet.create({
   suggestionTopRow: {
     flexDirection: "row",
   },
-  farmBadge: {
-    flexShrink: 1,
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#15803d",
-    backgroundColor: "#dcfce7",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
   farmerAvatarSquare: {
     width: "100%",
     height: 130,
@@ -766,7 +780,7 @@ const styles = StyleSheet.create({
     paddingRight: 4,
   },
   batchCard: {
-    width: 133,
+    width: 144,
     backgroundColor: "transparent",
     borderRadius: uiTheme.radius.card,
     paddingVertical: 10,
@@ -788,13 +802,6 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 10,
-  },
-  batchFarmBadge: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    maxWidth: "80%",
-    overflow: "hidden",
   },
   batchHeaderRow: {
     flexDirection: "row",

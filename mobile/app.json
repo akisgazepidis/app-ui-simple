@@ -28,7 +28,22 @@
           "photosPermission": "Η εφαρμογή χρειάζεται πρόσβαση στις φωτογραφίες για την εικόνα προφίλ."
         }
       ],
-      "@react-native-community/datetimepicker"
-    ]
+      "@react-native-community/datetimepicker",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#E4F3CF",
+          "image": "./assets/splash-blank.png",
+          "imageWidth": 1
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Η εφαρμογή χρειάζεται την κάμερα για να σαρώνει το QR παράδοσης των αγορών σου."
+        }
+      ]
+    ],
+    "backgroundColor": "#E4F3CF"
   }
 }

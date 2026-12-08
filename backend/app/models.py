@@ -32,6 +32,7 @@ class PackagingType(str, enum.Enum):
 class QualityGrade(str, enum.Enum):
     GRADE_A = "GRADE_A"
     GRADE_B = "GRADE_B"
+    GRADE_C = "GRADE_C"
 
 
 class BatchStatus(str, enum.Enum):
@@ -101,6 +102,10 @@ class User(Base):
     orders: Mapped[list["Order"]] = relationship(back_populates="buyer")
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     cover_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Saved delivery details, offered again at the next purchase.
+    delivery_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    delivery_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    delivery_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
 class Farm(Base):
@@ -150,6 +155,11 @@ class HarvestBatch(Base):
     min_order_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     starting_price_per_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     harvest_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Lot number within its harvest season, per farm and product
+    # (see app/harvest_seasons.py).
+    lot_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    season_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    season_label: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[BatchStatus] = mapped_column(Enum(BatchStatus), default=BatchStatus.OPEN, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -189,10 +199,47 @@ class Order(Base):
     total_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     status: Mapped[OrderStatus] = mapped_column(Enum(OrderStatus), default=OrderStatus.ESCROW_LOCKED, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Where the courier delivers, as given at purchase (older orders have none).
+    delivery_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    delivery_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    delivery_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    delivery_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    delivery_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    delivery_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     batch: Mapped["HarvestBatch"] = relationship(back_populates="orders")
     buyer: Mapped["User"] = relationship(back_populates="orders")
     shipment: Mapped["Shipment | None"] = relationship(back_populates="order", uselist=False)
+
+
+class Courier(Base):
+    """A courier: signs in to the courier web pages only, never to the app."""
+
+    __tablename__ = "couriers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FarmerRating(Base):
+    """A buyer's 1-5 star rating of the farmer, one per order."""
+
+    __tablename__ = "farmer_ratings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False)
+    farmer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    stars: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Shipment(Base):
@@ -201,6 +248,12 @@ class Shipment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False)
     tracking_token: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    # Secret codes for the hand-over: the farmer shows the pickup code to the
+    # courier; the courier shows the delivery code to the buyer.
+    pickup_code: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    delivery_code: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    # The courier who picked it up.
+    courier_id: Mapped[int | None] = mapped_column(ForeignKey("couriers.id"), index=True, nullable=True)
     status: Mapped[ShipmentStatus] = mapped_column(
         Enum(ShipmentStatus), default=ShipmentStatus.PENDING_DROPOFF, nullable=False
     )

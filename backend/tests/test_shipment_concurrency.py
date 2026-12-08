@@ -1,5 +1,4 @@
 import json
-import re
 import subprocess
 import urllib.error
 import urllib.parse
@@ -72,43 +71,6 @@ def get_valid_batch_quantity(batch_id: int = 1) -> float:
     assert qty <= float(rem_kg), f"min_order_kg ({qty}) > remaining_quantity_kg ({rem_kg})"
     return qty
 
-def find_bid_endpoint_and_fields() -> tuple[str, dict]:
-    with urllib.request.urlopen(BASE + "/openapi.json") as r:
-        spec = json.loads(r.read().decode())
-
-    for path, methods in spec.get("paths", {}).items():
-        if "bid" in path.lower() and "post" in methods:
-            post_spec = methods["post"]
-            body_props = {}
-            req_body = post_spec.get("requestBody", {})
-            content = req_body.get("content", {}).get("application/json", {})
-            schema = content.get("schema", {})
-            ref = schema.get("$ref", "")
-            if ref.startswith("#/components/schemas/"):
-                s_name = ref.split("/")[-1]
-                body_props = (
-                    spec.get("components", {})
-                    .get("schemas", {})
-                    .get(s_name, {})
-                    .get("properties", {})
-                )
-            sample = {}
-            for k, prop in body_props.items():
-                if "quantity" in k or "kg" in k:
-                    sample[k] = get_valid_batch_quantity()
-                elif "price" in k:
-                    sample[k] = 2.5
-                elif prop.get("type") == "integer":
-                    sample[k] = 1
-                elif prop.get("type") == "number":
-                    sample[k] = 10.0
-                elif prop.get("type") == "string":
-                    sample[k] = "test"
-            return re.sub(r"\{[^}]+\}", "1", path), sample
-
-    raise RuntimeError("No POST bid endpoint found")
-
-
 def create_fresh_open_shipment(farmer_token: str) -> tuple[str, str]:
     buyer_token = None
     for email in ("buyer@example.com", "buyer1@example.com", "buyer2@example.com"):
@@ -119,15 +81,11 @@ def create_fresh_open_shipment(farmer_token: str) -> tuple[str, str]:
             continue
     assert buyer_token, "Could not log in any buyer account"
 
-    bid_path, payload = find_bid_endpoint_and_fields()
-    st, bid_body = api_req("POST", bid_path, buyer_token, payload)
-    assert st in (200, 201), f"Failed creating bid via {bid_path}: {st} {bid_body}"
-    bid_id = bid_body["id"]
-
-    st_acc, acc_body = api_req("POST", f"/bids/{bid_id}/accept", farmer_token, {})
-    assert st_acc in (200, 201), f"Failed accepting bid {bid_id}: {st_acc} {acc_body}"
-
-    order_id = acc_body.get("order_id") or acc_body.get("id")
+    st, order_body = api_req(
+        "POST", "/batches/1/orders", buyer_token, {"quantity_kg": get_valid_batch_quantity()}
+    )
+    assert st in (200, 201), f"Failed purchasing from batch 1: {st} {order_body}"
+    order_id = order_body["id"]
     row = psql_query(
         f"""
         SELECT s.tracking_token, o.id

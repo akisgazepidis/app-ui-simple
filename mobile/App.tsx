@@ -21,6 +21,11 @@ import UnifiedTabs from "./src/navigation/UnifiedTabs";
 import MyFarmersScreen from "./src/screens/buyer/MyFarmersScreen";
 import { uiTheme } from "./src/theme/uiTheme";
 import IntroSplash from "./src/components/IntroSplash";
+import * as SplashScreen from "expo-splash-screen";
+
+// Keep the native (green) splash up until the fruit intro has drawn its first
+// frame, so the two blend into each other with no flash in between.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type RootStackParamList = {
   Login: undefined;
@@ -501,6 +506,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   }
                   user={activeUser}
                   onLogout={() => handleLogout(navigation)}
+                  onUserUpdated={setCurrentUser}
                 />
               );
             }}

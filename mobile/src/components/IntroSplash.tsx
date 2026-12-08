@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "./FixedText";
+import * as SplashScreen from "expo-splash-screen";
 
 const FRUITS = ["🍓", "🍊", "🍋", "🍏", "🍎", "🍇", "🍒", "🍑", "🍉", "🍐", "🥝", "🍌", "🫐", "🥭", "🍍"];
 const PARTICLE_COUNT = 26;
@@ -53,6 +54,8 @@ export default function IntroSplash({ onFinish }: Props) {
   const overlay = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    void SplashScreen.hideAsync().catch(() => {});
+
     const burst = Animated.parallel([
       Animated.timing(glow, {
         toValue: 1,

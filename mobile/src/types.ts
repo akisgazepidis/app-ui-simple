@@ -45,6 +45,9 @@ export interface FarmerProfile {
   avatar_url?: string | null;
   cover_url?: string | null;
   farms: Farm[];
+  /** Mean of the buyers' 1-5 star ratings; null until someone rates. */
+  rating_average?: number | null;
+  rating_count?: number;
 }
 
 export interface CatalogSearchItem {
@@ -74,11 +77,10 @@ export interface Batch {
   min_order_kg: number;
   starting_price_per_kg: number;
   status: string;
-}
-
-export interface BidCreate {
-  quantity_kg: number;
-  // offered_price_per_kg: number;
+  /** Lot number within its harvest season, per farm and product. */
+  lot_number?: number | null;
+  /** "2026" or "2026-27"; none for products harvested all year. */
+  season_label?: string | null;
 }
 
 export type OrderStatus =
@@ -120,43 +122,13 @@ export interface BuyerOrder extends Order {
   farm_name: string;
   shipment_status?: ShipmentStatus | null;
   tracking_token?: string | null;
+  /** The buyer's 1-5 star rating of the farmer for this order. */
+  my_rating?: number | null;
 }
 
 export interface FarmerSale extends BuyerOrder {
   buyer_name: string;
   buyer_business_name?: string | null;
-}
-
-export interface BuyerBid {
-  id: number;
-  batch_id: number;
-  buyer_id: number;
-  quantity_kg: number;
-  offered_price_per_kg: number;
-  status: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED";
-  created_at: string;
-  product_name: string;
-  variety?: string | null;
-  farm_id: number;
-  farm_name: string;
-  batch_status: "OPEN" | "SOLD_OUT" | "CLOSED";
-  remaining_quantity_kg: number;
-}
-
-export interface IncomingBid {
-  id: number;
-  batch_id: number;
-  buyer_id: number;
-  buyer_name: string;
-  buyer_business_name?: string | null;
-  quantity_kg: number;
-  offered_price_per_kg: number;
-  status: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED";
-  created_at: string;
-  product_name: string;
-  variety?: string | null;
-  farm_id: number;
-  farm_name: string;
-  batch_status: "OPEN" | "SOLD_OUT" | "CLOSED";
-  remaining_quantity_kg: number;
+  /** What the courier's QR opens; only while the order waits for pickup. */
+  pickup_url?: string | null;
 }

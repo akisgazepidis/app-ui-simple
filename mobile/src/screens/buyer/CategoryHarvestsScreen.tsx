@@ -20,6 +20,7 @@ import {
   getProductsByCategory,
 } from "../../data/earthProducts";
 import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
+import { ProductIcon } from "../../components/ProductIcon";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, CatalogSearchItem } from "../../types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -72,19 +73,25 @@ interface CategoryHarvestsScreenProps {
    * farmers that match it instead of harvests.
    */
   searchQuery?: string;
+  /** Product opened from a harvest card on home: shown already selected. */
+  initialProduct?: string;
   onBack: () => void;
   onOpenSettings: () => void;
   onSelectBatch: (batchId: number) => void;
   onSelectFarmer?: (farmerId: number, farmId?: number | null) => void;
+  /** The signed-in user: their own profile and harvests are left out. */
+  currentUserId?: number;
 }
 
 export default function CategoryHarvestsScreen({
   initialCategory,
   searchQuery,
+  initialProduct,
   onBack,
   onOpenSettings,
   onSelectBatch,
   onSelectFarmer,
+  currentUserId,
 }: CategoryHarvestsScreenProps) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -92,9 +99,12 @@ export default function CategoryHarvestsScreen({
   const gridCardWidth = (windowWidth - SCREEN_PADDING * 2 - GRID_GAP) / 2;
 
   const [category, setCategory] = useState<EarthCategory | null>(
-    initialCategory
+    initialCategory ??
+      (initialProduct ? getCategoryForProduct(initialProduct) ?? null : null)
   );
-  const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<string | null>(
+    initialProduct ?? null
+  );
   // The typed search text filters the results until the user picks a
   // category or product here; from then on those pills drive the results.
   const [textQuery, setTextQuery] = useState(searchQuery?.trim() ?? "");
@@ -113,8 +123,20 @@ export default function CategoryHarvestsScreen({
           api.getBatches(),
         ]);
         if (!cancelled) {
-          setCatalogItems(results);
-          setBatches(allBatches.filter((batch) => batch.status === "OPEN"));
+          // Leave out the user's own farms: you don't shop from yourself.
+          const myFarmIds = new Set(
+            results
+              .filter((item) => item.farmer_id === currentUserId)
+              .map((item) => item.farm_id)
+          );
+          setCatalogItems(
+            results.filter((item) => item.farmer_id !== currentUserId)
+          );
+          setBatches(
+            allBatches.filter(
+              (batch) => batch.status === "OPEN" && !myFarmIds.has(batch.farm_id)
+            )
+          );
         }
       } catch (error) {
         if (!cancelled) {
@@ -133,7 +155,7 @@ export default function CategoryHarvestsScreen({
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [t, currentUserId]);
 
   // --- Search mode: catalog entries that match the typed text -------------
   const matchingItems = useMemo(() => {
@@ -332,9 +354,7 @@ export default function CategoryHarvestsScreen({
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
-                  <Text style={styles.productIcon}>
-                    {getProductEmoji(product)}
-                  </Text>
+                  <ProductIcon name={product} style={styles.productIcon} />
                   <Text
                     style={[styles.productText, active && styles.activeText]}
                     numberOfLines={2}
@@ -415,9 +435,7 @@ export default function CategoryHarvestsScreen({
                     accessibilityRole="button"
                   >
                     <View style={[styles.gridCover, styles.gridCoverFallback]}>
-                      <Text style={styles.gridBatchIcon}>
-                        {getProductEmoji(batch.product_name)}
-                      </Text>
+                      <ProductIcon name={batch.product_name} style={styles.gridBatchIcon} />
                       <Text style={styles.gridFarmBadge} numberOfLines={1}>
                         {farmInfoById.get(batch.farm_id)?.farm_name ??
                           `${t("farm")} #${batch.farm_id}`}

@@ -1,0 +1,521 @@
+"""Courier web pages: couriers use a browser, never the app.
+
+Flow:
+- The farmer shows a QR (the pickup link /c/<pickup code>) from the app.
+- The courier scans it with the phone camera. Signed in, one tap on
+  "Παρέλαβα" assigns the parcel to them and puts the order in transit.
+- /courier ("Οι μεταφορές μου") lists the courier's parcels with the
+  recipient's details; each opens the delivery QR, which the buyer scans in
+  the app to complete the order (see /deliveries/confirm in main.py).
+
+Security:
+- Courier accounts live in their own table, are created only by an admin
+  (scripts/courier_admin.py) and cannot sign in to the app. Deactivating one
+  ends their access at once.
+- The session is an HttpOnly, SameSite=Lax cookie holding a token signed
+  with a key of its own, so app tokens and courier tokens can't be swapped.
+  POSTs from another site are refused (Origin check).
+- Wrong passwords are limited per email: every 5 lock the account for a
+  while, starting at 1 minute and doubling up to 15.
+- Pickup and delivery codes are long random strings. The recipient's details
+  and the delivery QR are shown only to the courier holding the parcel.
+"""
+
+import html
+import os
+import re
+import secrets
+import time
+from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from urllib.parse import quote, urlparse
+
+import qrcode
+import qrcode.image.svg
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from jose import JWTError, jwt
+from loguru import logger
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth import ALGORITHM, SECRET_KEY, verify_password
+from app.db import get_db
+from app.models import Courier, Farm, HarvestBatch, Order, OrderStatus, Shipment, ShipmentStatus
+
+router = APIRouter(include_in_schema=False)
+
+DELIVERY_QR_PREFIX = "ROOT2TABLE-DELIVERY:"
+
+SESSION_COOKIE = "courier_session"
+SESSION_DAYS = 30
+# A key of its own: an app token is never a valid courier session.
+COURIER_SECRET = f"{SECRET_KEY}|courier-session"
+
+FAILURES_PER_LOCK = 5
+FIRST_LOCK_SECONDS = 60
+MAX_LOCK_SECONDS = 15 * 60
+FAILURE_MEMORY_SECONDS = 60 * 60
+_login_failures: dict[str, deque[float]] = defaultdict(deque)
+
+IN_TRANSIT = {ShipmentStatus.DROPPED_OFF, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED}
+CLOSED_ORDERS = {OrderStatus.CANCELLED, OrderStatus.DISPUTED}
+SAFE_NEXT = re.compile(r"^/(courier|c/[A-Za-z0-9_-]{8,80})$")
+
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+        "form-action 'self'; base-uri 'none'"
+    ),
+}
+
+
+# ---------------------------------------------------------------- helpers
+
+def new_shipment_code() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def pickup_url(request: Request, pickup_code: str) -> str:
+    base = os.getenv("PUBLIC_API_BASE_URL") or str(request.base_url)
+    return f"{base.rstrip('/')}/c/{pickup_code}"
+
+
+def _e(value) -> str:
+    return html.escape("" if value is None else str(value))
+
+
+def _recent_failures(key: str) -> deque[float]:
+    failures = _login_failures[key]
+    cutoff = time.monotonic() - FAILURE_MEMORY_SECONDS
+    while failures and failures[0] < cutoff:
+        failures.popleft()
+    return failures
+
+
+def _locked_seconds_left(failures: deque[float]) -> int:
+    rounds = len(failures) // FAILURES_PER_LOCK
+    if rounds == 0:
+        return 0
+    lock = min(FIRST_LOCK_SECONDS * 2 ** (rounds - 1), MAX_LOCK_SECONDS)
+    return max(0, int(failures[-1] + lock - time.monotonic() + 0.999))
+
+
+def _wait_message(seconds: int) -> str:
+    if seconds <= 90:
+        return f"Πολλές λάθος προσπάθειες. Δοκίμασε ξανά σε {seconds} δευτερόλεπτα."
+    return f"Πολλές λάθος προσπάθειες. Δοκίμασε ξανά σε {(seconds + 59) // 60} λεπτά."
+
+
+def _safe_next(value: str | None) -> str:
+    return value if value and SAFE_NEXT.match(value) else "/courier"
+
+
+def _same_origin(request: Request) -> bool:
+    """Refuse form posts sent from another site."""
+    origin = request.headers.get("origin")
+    if not origin or origin == "null":
+        return True
+    return urlparse(origin).netloc == request.headers.get("host")
+
+
+def _qr_svg(data: str) -> str:
+    image = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=12, border=2)
+    buffer = BytesIO()
+    image.save(buffer)
+    svg = buffer.getvalue().decode("utf-8")
+    return svg[svg.index("<svg"):]
+
+
+# ---------------------------------------------------------------- session
+
+def _issue_session(response: Response, request: Request, courier: Courier) -> None:
+    token = jwt.encode(
+        {
+            "sub": str(courier.id),
+            "typ": "courier",
+            "exp": datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS),
+        },
+        COURIER_SECRET,
+        algorithm=ALGORITHM,
+    )
+    secure = request.url.scheme == "https" or os.getenv("COURIER_COOKIE_SECURE") == "1"
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=SESSION_DAYS * 24 * 3600,
+        httponly=True,
+        secure=secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _current_courier(request: Request, db: Session) -> Courier | None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, COURIER_SECRET, algorithms=[ALGORITHM])
+        if payload.get("typ") != "courier":
+            return None
+        courier_id = int(payload["sub"])
+    except (JWTError, KeyError, ValueError):
+        return None
+    return db.execute(
+        select(Courier).where(Courier.id == courier_id, Courier.is_active.is_(True))
+    ).scalar_one_or_none()
+
+
+# ---------------------------------------------------------------- page parts
+
+def _page(title: str, body: str, courier: Courier | None = None, status_code: int = 200) -> HTMLResponse:
+    top = ""
+    if courier:
+        top = """
+<header>
+  <a href="/courier" class="brand">🚚 Οι μεταφορές μου</a>
+  <form method="post" action="/courier/logout"><button class="link">Αποσύνδεση</button></form>
+</header>"""
+    document = f"""<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Μεταφορές">
+<meta name="theme-color" content="#2f7d32">
+<title>{_e(title)}</title>
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #f3f7ee; color: #1f2a1c; }}
+  header {{ position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
+           padding: 14px 18px; padding-top: max(14px, env(safe-area-inset-top)); background: #2f7d32; z-index: 1; }}
+  header form {{ margin: 0; }}
+  .brand {{ color: #fff; font-weight: 700; font-size: 17px; text-decoration: none; }}
+  .link {{ background: none; border: 0; color: #e7f5dc; font-size: 15px; padding: 4px; }}
+  main {{ max-width: 460px; margin: 0 auto; padding: 20px 16px 48px; }}
+  h1 {{ font-size: 22px; margin: 4px 0 16px; }}
+  h2 {{ font-size: 16px; margin: 26px 0 10px; color: #4b5a45; }}
+  .card {{ background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }}
+  .row {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 2px 0 6px; }}
+  .title {{ font-size: 17px; font-weight: 700; }}
+  .muted {{ color: #6b7280; font-size: 14px; }}
+  .badge {{ flex-shrink: 0; display: inline-block; padding: 5px 11px; border-radius: 999px; font-weight: 700; font-size: 13px; }}
+  .pending {{ background: #fef3c7; color: #b45309; }}
+  .transit {{ background: #dbeafe; color: #1d4ed8; }}
+  .done {{ background: #dcfce7; color: #15803d; }}
+  .error {{ background: #fee2e2; color: #b91c1c; padding: 12px; border-radius: 12px; margin-bottom: 14px; }}
+  .notice {{ background: #dcfce7; color: #166534; padding: 12px; border-radius: 12px; margin-bottom: 14px; }}
+  .recipient {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid #eef0ea; line-height: 1.5; }}
+  .actions {{ display: flex; gap: 8px; margin-top: 12px; }}
+  .btn {{ flex: 1; display: block; text-align: center; text-decoration: none; font-size: 15px; font-weight: 700;
+         padding: 12px; border: 0; border-radius: 12px; background: #2f7d32; color: #fff; width: 100%; }}
+  .btn.secondary {{ background: #e7f0df; color: #2f7d32; }}
+  label {{ display: block; font-weight: 600; margin: 12px 0 6px; }}
+  input {{ width: 100%; font-size: 17px; padding: 12px; border: 1px solid #d1d5db; border-radius: 12px; }}
+  form .btn {{ margin-top: 16px; }}
+  .qr {{ background: #fff; padding: 10px; border-radius: 12px; }}
+  .qr svg {{ width: 100%; height: auto; display: block; }}
+  p {{ line-height: 1.45; }}
+</style>
+</head>
+<body>{top}<main>{body}</main></body>
+</html>"""
+    return HTMLResponse(document, status_code=status_code, headers=SECURITY_HEADERS)
+
+
+def _stage(shipment: Shipment, order: Order) -> tuple[str, str]:
+    if order.status == OrderStatus.CANCELLED:
+        return "Ακυρώθηκε", "pending"
+    if order.status == OrderStatus.DISPUTED:
+        return "Σε διαφωνία", "pending"
+    if shipment.status == ShipmentStatus.PENDING_DROPOFF:
+        return "Προς παραλαβή", "pending"
+    if shipment.status == ShipmentStatus.ACCEPTED:
+        return "Ολοκληρώθηκε", "done"
+    return "Σε μεταφορά", "transit"
+
+
+def _product(batch: HarvestBatch, order: Order) -> str:
+    variety = f" · {batch.variety}" if batch.variety else ""
+    return f"{batch.product_name}{variety} — {float(order.quantity_kg):g} kg"
+
+
+def _recipient(order: Order) -> str:
+    if not order.delivery_address:
+        return '<div class="recipient muted">Δεν δόθηκαν στοιχεία παράδοσης για αυτή την αγορά.</div>'
+    place = ", ".join(p for p in [order.delivery_address, order.delivery_postal_code, order.delivery_city] if p)
+    notes = f"<div class='muted'>📝 {_e(order.delivery_notes)}</div>" if order.delivery_notes else ""
+    maps = "https://maps.google.com/?q=" + quote(place)
+    phone = re.sub(r"[^0-9+]", "", order.delivery_phone or "")
+    call = f'<a class="btn secondary" href="tel:{_e(phone)}">📞 Κλήση</a>' if phone else ""
+    return f"""
+<div class="recipient">
+  <div><strong>{_e(order.delivery_name)}</strong></div>
+  <div>{_e(place)}</div>
+  <div class="muted">{_e(order.delivery_phone)}</div>
+  {notes}
+  <div class="actions">{call}<a class="btn secondary" href="{_e(maps)}" target="_blank" rel="noopener noreferrer">🗺️ Χάρτης</a></div>
+</div>"""
+
+
+def _summary(shipment, order, batch, farm, with_recipient: bool) -> str:
+    stage, css = _stage(shipment, order)
+    region = f" · {_e(farm.region)}" if farm.region else ""
+    recipient = _recipient(order) if with_recipient else ""
+    return f"""
+<div class="card">
+  <div class="row"><span class="title">{_e(_product(batch, order))}</span><span class="badge {css}">{_e(stage)}</span></div>
+  <div class="muted">Από: {_e(farm.name)}{region}</div>
+  <div class="muted">Αποστολή {_e(shipment.tracking_token)}</div>
+  {recipient}
+</div>"""
+
+
+def _shipments_query():
+    return (
+        select(Shipment, Order, HarvestBatch, Farm)
+        .join(Order, Order.id == Shipment.order_id)
+        .join(HarvestBatch, HarvestBatch.id == Order.batch_id)
+        .join(Farm, Farm.id == HarvestBatch.farm_id)
+    )
+
+
+def _load_by_pickup(db: Session, pickup_code: str, lock: bool = False):
+    query = _shipments_query().where(Shipment.pickup_code == pickup_code)
+    if lock:
+        query = query.with_for_update(of=[Shipment, Order])
+    return db.execute(query).first()
+
+
+def _not_found(courier: Courier | None = None) -> HTMLResponse:
+    return _page(
+        "Δεν βρέθηκε",
+        "<h1>Δεν βρέθηκε</h1><div class='card'><p>Ο κωδικός δεν αντιστοιχεί σε κάποια αποστολή σου.</p>"
+        "<a class='btn secondary' href='/courier'>Οι μεταφορές μου</a></div>",
+        courier,
+        status_code=404,
+    )
+
+
+def _login_form(next_path: str, error: str | None = None, email: str = "") -> str:
+    error_html = f'<div class="error">{_e(error)}</div>' if error else ""
+    return f"""
+{error_html}
+<form method="post" action="/courier/login" class="card">
+  <input type="hidden" name="next" value="{_e(next_path)}">
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" autocomplete="username" value="{_e(email)}" required>
+  <label for="password">Κωδικός</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <button class="btn" type="submit">Σύνδεση</button>
+</form>"""
+
+
+# ---------------------------------------------------------------- sign in
+
+@router.get("/courier/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str | None = None, db: Session = Depends(get_db)):
+    if _current_courier(request, db):
+        return RedirectResponse(_safe_next(next), status_code=303)
+    body = "<h1>Σύνδεση διανομέα</h1>" + _login_form(_safe_next(next))
+    return _page("Σύνδεση διανομέα", body)
+
+
+@router.post("/courier/login", response_class=HTMLResponse)
+def login(
+    request: Request,
+    email: str = Form(...),
+    password: str = Form(...),
+    next: str = Form("/courier"),
+    db: Session = Depends(get_db),
+):
+    next_path = _safe_next(next)
+    if not _same_origin(request):
+        return _page("Σφάλμα", "<h1>Μη έγκυρο αίτημα</h1>", status_code=403)
+
+    key = email.strip().lower()
+    failures = _recent_failures(key)
+    wait = _locked_seconds_left(failures)
+    if wait:
+        body = "<h1>Σύνδεση διανομέα</h1>" + _login_form(next_path, _wait_message(wait), email)
+        return _page("Σύνδεση διανομέα", body, status_code=429)
+
+    courier = db.execute(select(Courier).where(Courier.email == key)).scalar_one_or_none()
+    if not courier or not courier.is_active or not verify_password(password, courier.password_hash):
+        failures.append(time.monotonic())
+        logger.warning("Failed courier sign-in for {}", key)
+        wait = _locked_seconds_left(failures)
+        error = _wait_message(wait) if wait else "Λάθος email ή κωδικός."
+        body = "<h1>Σύνδεση διανομέα</h1>" + _login_form(next_path, error, email)
+        return _page("Σύνδεση διανομέα", body, status_code=429 if wait else 401)
+
+    failures.clear()
+    response = RedirectResponse(next_path, status_code=303)
+    _issue_session(response, request, courier)
+    logger.info("Courier {} signed in", courier.id)
+    return response
+
+
+@router.post("/courier/logout")
+def logout(request: Request):
+    response = RedirectResponse("/courier/login", status_code=303)
+    if _same_origin(request):
+        response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+# ---------------------------------------------------------------- my deliveries
+
+@router.get("/courier", response_class=HTMLResponse)
+def my_deliveries(request: Request, db: Session = Depends(get_db)):
+    courier = _current_courier(request, db)
+    if not courier:
+        return RedirectResponse("/courier/login", status_code=303)
+
+    rows = db.execute(
+        _shipments_query()
+        .where(Shipment.courier_id == courier.id)
+        .order_by(Shipment.dropoff_scanned_at.desc().nulls_last(), Shipment.id.desc())
+    ).all()
+
+    active = [r for r in rows if r[0].status in IN_TRANSIT and r[1].status not in CLOSED_ORDERS]
+    done = sorted(
+        (r for r in rows if r[0].status == ShipmentStatus.ACCEPTED),
+        key=lambda r: r[0].delivery_scanned_at or r[0].dropoff_scanned_at or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    )[:20]
+
+    active_html = "".join(
+        f"""
+<div class="card">
+  <div class="title">{_e(_product(batch, order))}</div>
+  <div class="muted">Από: {_e(farm.name)}</div>
+  {_recipient(order)}
+  <div class="actions"><a class="btn" href="/courier/shipments/{shipment.id}">QR παράδοσης</a></div>
+</div>"""
+        for shipment, order, batch, farm in active
+    ) or "<div class='card muted'>Δεν έχεις δέματα σε μεταφορά.</div>"
+
+    def done_line(shipment: Shipment, order: Order) -> str:
+        parts = [order.delivery_name or ""]
+        if shipment.delivery_scanned_at:
+            parts.append(shipment.delivery_scanned_at.strftime("%-d/%-m/%Y"))
+        return " · ".join(_e(p) for p in parts if p)
+
+    done_html = "".join(
+        f"""
+<div class="card">
+  <div class="row"><span class="title">{_e(_product(batch, order))}</span><span class="badge done">Ολοκληρώθηκε</span></div>
+  <div class="muted">{done_line(shipment, order)}</div>
+</div>"""
+        for shipment, order, batch, farm in done
+    )
+
+    first_name = courier.full_name.split()[0] if courier.full_name.strip() else ""
+    body = f"""
+<h1>Γεια σου, {_e(first_name)}</h1>
+<p class="muted">Για νέα παραλαβή, σάρωσε το QR του παραγωγού με την κάμερα του κινητού.</p>
+<h2>Σε μεταφορά ({len(active)})</h2>
+{active_html}
+{('<h2>Ολοκληρωμένες</h2>' + done_html) if done_html else ''}"""
+    return _page("Οι μεταφορές μου", body, courier)
+
+
+@router.get("/courier/shipments/{shipment_id}", response_class=HTMLResponse)
+def delivery_qr(shipment_id: int, request: Request, db: Session = Depends(get_db)):
+    courier = _current_courier(request, db)
+    if not courier:
+        return RedirectResponse("/courier/login", status_code=303)
+
+    row = db.execute(
+        _shipments_query().where(Shipment.id == shipment_id, Shipment.courier_id == courier.id)
+    ).first()
+    if not row:
+        return _not_found(courier)
+
+    shipment, order, batch, farm = row
+    if shipment.status == ShipmentStatus.ACCEPTED:
+        extra = "<div class='notice'>Ο παραλήπτης επιβεβαίωσε την παράδοση.</div>"
+    elif shipment.status in IN_TRANSIT and order.status not in CLOSED_ORDERS:
+        extra = f"""
+<div class="card">
+  <p>Δείξε αυτό το QR στον παραλήπτη. Το σαρώνει από την εφαρμογή και η αγορά ολοκληρώνεται.</p>
+  <div class="qr">{_qr_svg(DELIVERY_QR_PREFIX + shipment.delivery_code)}</div>
+</div>"""
+    else:
+        extra = "<div class='card'><p>Αυτή η αποστολή δεν μπορεί να παραδοθεί.</p></div>"
+
+    body = f"<h1>QR παράδοσης</h1>{_summary(shipment, order, batch, farm, with_recipient=True)}{extra}"
+    return _page("QR παράδοσης", body, courier)
+
+
+# ---------------------------------------------------------------- pickup
+
+@router.get("/c/{pickup_code}", response_class=HTMLResponse)
+def pickup_page(pickup_code: str, request: Request, db: Session = Depends(get_db)):
+    courier = _current_courier(request, db)
+    row = _load_by_pickup(db, pickup_code)
+    if not row:
+        return _not_found(courier)
+    shipment, order, batch, farm = row
+
+    if courier is not None and shipment.courier_id == courier.id:
+        return RedirectResponse(f"/courier/shipments/{shipment.id}", status_code=303)
+
+    if order.status in CLOSED_ORDERS:
+        action = "<div class='card'><p>Αυτή η αποστολή δεν μπορεί να προχωρήσει.</p></div>"
+    elif shipment.status == ShipmentStatus.PENDING_DROPOFF:
+        if courier:
+            action = """
+<form method="post" class="card">
+  <p>Επιβεβαίωσε ότι παρέλαβες τη σοδειά από τον παραγωγό.</p>
+  <button class="btn" type="submit">Παρέλαβα</button>
+</form>"""
+        else:
+            action = "<p>Συνδέσου ως διανομέας για να καταχωρήσεις την παραλαβή.</p>" + _login_form(f"/c/{pickup_code}")
+    elif shipment.status == ShipmentStatus.ACCEPTED:
+        action = "<div class='notice'>Η παράδοση έχει ολοκληρωθεί.</div>"
+    else:
+        action = "<div class='card'><p>Αυτό το δέμα το έχει ήδη παραλάβει άλλος διανομέας.</p></div>"
+
+    body = f"<h1>Παραλαβή αποστολής</h1>{_summary(shipment, order, batch, farm, with_recipient=False)}{action}"
+    return _page("Παραλαβή αποστολής", body, courier)
+
+
+@router.post("/c/{pickup_code}", response_class=HTMLResponse)
+def pickup(pickup_code: str, request: Request, db: Session = Depends(get_db)):
+    if not _same_origin(request):
+        return _page("Σφάλμα", "<h1>Μη έγκυρο αίτημα</h1>", status_code=403)
+
+    courier = _current_courier(request, db)
+    if not courier:
+        return RedirectResponse(f"/courier/login?next=/c/{quote(pickup_code)}", status_code=303)
+
+    row = _load_by_pickup(db, pickup_code, lock=True)
+    if not row:
+        db.rollback()
+        return _not_found(courier)
+
+    shipment, order, _batch, _farm = row
+    if shipment.status == ShipmentStatus.PENDING_DROPOFF and order.status not in CLOSED_ORDERS:
+        shipment.status = ShipmentStatus.DROPPED_OFF
+        shipment.dropoff_scanned_at = datetime.now(timezone.utc)
+        shipment.courier_id = courier.id
+        if order.status == OrderStatus.ESCROW_LOCKED:
+            order.status = OrderStatus.IN_TRANSIT
+        db.commit()
+        logger.info("Courier {} picked up shipment {}", courier.id, shipment.id)
+    else:
+        db.rollback()
+
+    # Back to the page, which now shows what happened.
+    return RedirectResponse(f"/c/{quote(pickup_code)}", status_code=303)

@@ -3,7 +3,6 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from app.models import (
     BatchStatus,
-    BidStatus,
     OrderStatus,
     PackagingType,
     QualityGrade,
@@ -33,6 +32,9 @@ class ProfileUpdate(BaseModel):
     region: str | None = Field(default=None, max_length=100)
     avatar_url: str | None = None
     onboarding_completed: bool | None = None
+    delivery_address: str | None = Field(default=None, max_length=255)
+    delivery_city: str | None = Field(default=None, max_length=120)
+    delivery_postal_code: str | None = Field(default=None, max_length=20)
 
 
 class UserResponse(BaseModel):
@@ -49,6 +51,9 @@ class UserResponse(BaseModel):
     avatar_url: str | None = None
     onboarding_completed: bool = False
     created_at: datetime
+    delivery_address: str | None = None
+    delivery_city: str | None = None
+    delivery_postal_code: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -115,6 +120,8 @@ class FarmerProfileResponse(BaseModel):
     avatar_url: str | None = None
     cover_url: str | None = None
     farms: list[FarmWithProductsResponse] = []
+    rating_average: float | None = None
+    rating_count: int = 0
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -141,7 +148,8 @@ class BatchCreate(BaseModel):
     product_id: int | None = None
     product_name: str = Field(min_length=1, max_length=255)
     variety: str | None = Field(default=None, max_length=100)
-    quality_grade: QualityGrade = QualityGrade.GRADE_A
+    # The farmer must pick the grade (A, B or C) for every new harvest.
+    quality_grade: QualityGrade
     packaging_type: PackagingType
     total_quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     min_order_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
@@ -174,31 +182,24 @@ class BatchResponse(BaseModel):
     harvest_date: date
     status: BatchStatus
     created_at: datetime
+    lot_number: int | None = None
+    # "2026" or "2026-27"; none for products harvested all year.
+    season_label: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class BidCreate(BaseModel):
-    quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
-    # offered_price_per_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+class DeliveryConfirm(BaseModel):
+    code: str = Field(min_length=8, max_length=200)
 
 
-class BidResponse(BaseModel):
-    id: int
-    batch_id: int
-    buyer_id: int
-    quantity_kg: Decimal
-    offered_price_per_kg: Decimal
-    status: BidStatus
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
+class RatingCreate(BaseModel):
+    stars: int = Field(ge=1, le=5)
 
 
-class ShipmentStatusUpdate(BaseModel):
-    status: ShipmentStatus
-    dropoff_photo_url: str | None = None
-    delivery_photo_url: str | None = None
+class RatingResponse(BaseModel):
+    order_id: int
+    stars: int
 
 
 class ShipmentDisputeRequest(BaseModel):
@@ -218,37 +219,12 @@ class ShipmentResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-class BuyerBidResponse(BaseModel):
-    id: int
-    batch_id: int
-    buyer_id: int
-    quantity_kg: Decimal
-    offered_price_per_kg: Decimal
-    status: BidStatus
-    created_at: datetime
-    product_name: str
-    variety: str | None
-    farm_id: int
-    farm_name: str
-    batch_status: BatchStatus
-    remaining_quantity_kg: Decimal
+class PricingResponse(BaseModel):
+    """Fees added on top of the product price, shown before a purchase."""
 
-class IncomingBidResponse(BaseModel):
-    id: int
-    batch_id: int
-    buyer_id: int
-    buyer_name: str
-    buyer_business_name: str | None = None
-    quantity_kg: Decimal
-    offered_price_per_kg: Decimal
-    status: BidStatus
-    created_at: datetime
-    product_name: str
-    variety: str | None
-    farm_id: int
-    farm_name: str
-    batch_status: BatchStatus
-    remaining_quantity_kg: Decimal
+    shipping_amount: Decimal
+    commission_amount: Decimal
+
 
 class FarmUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
@@ -260,8 +236,18 @@ class FarmUpdate(BaseModel):
 
 # --- Direct purchases (replace the offer/bid flow) ---------------------------
 
+class DeliveryDetails(BaseModel):
+    name: str = Field(min_length=2, max_length=255)
+    phone: str = Field(min_length=6, max_length=50)
+    address: str = Field(min_length=3, max_length=255)
+    city: str = Field(min_length=2, max_length=120)
+    postal_code: str = Field(min_length=3, max_length=20)
+    notes: str | None = Field(default=None, max_length=500)
+
+
 class OrderCreate(BaseModel):
     quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    delivery: DeliveryDetails
 
 
 class OrderResponse(BaseModel):
@@ -288,6 +274,7 @@ class OrderListItem(OrderResponse):
     farm_name: str
     shipment_status: ShipmentStatus | None = None
     tracking_token: str | None = None
+    my_rating: int | None = None
 
 
 class BuyerOrderResponse(OrderListItem):
@@ -297,3 +284,5 @@ class BuyerOrderResponse(OrderListItem):
 class FarmerSaleResponse(OrderListItem):
     buyer_name: str
     buyer_business_name: str | None = None
+    # The link the courier's QR opens; only while the order awaits pickup.
+    pickup_url: str | None = None

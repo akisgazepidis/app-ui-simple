@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import {
+  Alert,
   Pressable,
   StyleSheet,
   View,
@@ -11,18 +12,43 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { useLayoutEffect } from "react";
 import { useNavigation } from "@react-navigation/native";
 import { uiTheme } from "../../theme/uiTheme";
+import BirthDateField from "../../components/BirthDateField";
+import { api } from "../../api/client";
 
 interface SettingsScreenProps {
   user: User;
   onLogout: () => void | Promise<void>;
   onOpenSavedFarmers: () => void;
+  /** Called with the saved user after a profile change (e.g. birth date). */
+  onUserUpdated?: (user: User) => void;
+}
+
+function toIsoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 export default function SettingsScreen({
   user,
   onLogout,
   onOpenSavedFarmers,
+  onUserUpdated,
 }: SettingsScreenProps) {
   const { language, changeLanguage, t } = useLanguage();
+  const [birthDate, setBirthDate] = useState<Date | null>(
+    user.birth_date ? new Date(`${user.birth_date}T00:00:00`) : null
+  );
+
+  const handleChangeBirthDate = async (date: Date) => {
+    const previous = birthDate;
+    setBirthDate(date);
+    try {
+      const updated = await api.updateMe({ birth_date: toIsoDate(date) });
+      onUserUpdated?.(updated);
+    } catch (err: any) {
+      setBirthDate(previous);
+      Alert.alert(t("error"), err?.message || t("error"));
+    }
+  };
 
   const navigation = useNavigation();
 
@@ -52,6 +78,19 @@ export default function SettingsScreen({
           </View>
           <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
         </Pressable>
+
+        <View style={styles.languageRow}>
+          <View style={styles.menuRowLeft}>
+            <Ionicons name="calendar-outline" size={20} color="#15803d" />
+            <Text style={styles.menuText}>{t("birthDatePlaceholder")}</Text>
+          </View>
+          <BirthDateField
+            value={birthDate}
+            onChange={(date) => void handleChangeBirthDate(date)}
+            placeholder={t("birthDateAdd")}
+            style={styles.birthDateBox}
+          />
+        </View>
 
         <View style={styles.languageRow}>
           <View style={styles.menuRowLeft}>
@@ -179,6 +218,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     color: uiTheme.colors.text,
+  },
+  birthDateBox: {
+    minWidth: 140,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    gap: 8,
   },
   languageOptions: {
     flexDirection: "row",

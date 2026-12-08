@@ -13,21 +13,19 @@ import {
 } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
 import SparkleBadge from "./SparkleBadge";
+import type { AppMode } from "./RoleToggle";
 
-export type FarmerTabKey = "bids" | "store" | "crop";
-export type BuyerTabKey = "home" | "bids" | "my-farmers";
-export type UnifiedTabKey =
+export type TabKey =
+  | "home"
   | "my-farmers"
   | "my-orders"
   | "farm"
   | "harvests"
   | "sales";
 
-export type TabKey = FarmerTabKey | BuyerTabKey | UnifiedTabKey;
-
 interface BottomNavBarProps {
-  role?: "FARMER" | "BUYER";
-  farmerEnabled?: boolean;
+  /** Buyer tabs, or the farmer's own tabs: never both. */
+  mode?: AppMode;
   activeTab: TabKey;
   onSelectTab: (tab: TabKey) => void;
   /** Newly unlocked tabs that should sparkle until opened. */
@@ -39,78 +37,6 @@ interface TabItem {
   labelKey: TranslationKey;
   renderIcon: (focused: boolean) => React.ReactNode;
 }
-
-const farmerTabs: TabItem[] = [
-  {
-    key: "store",
-    labelKey: "store",
-    renderIcon: (focused) => (
-      <Ionicons
-        name={focused ? "storefront" : "storefront-outline"}
-        size={30}
-        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
-      />
-    ),
-  },
-  {
-    key: "crop",
-    labelKey: "crop",
-    renderIcon: (focused) => (
-      <Ionicons
-        name={focused ? "leaf" : "leaf-outline"}
-        size={30}
-        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
-      />
-    ),
-  },
-  {
-    key: "bids",
-    labelKey: "bids",
-    renderIcon: (focused) => (
-      <Ionicons
-        name={focused ? "pricetags" : "pricetags-outline"}
-        size={30}
-        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
-      />
-    ),
-  },
-];
-
-const buyerTabs: TabItem[] = [
-  {
-    key: "home",
-    labelKey: "home",
-    renderIcon: (focused) => (
-      <Ionicons
-        name={focused ? "home" : "home-outline"}
-        size={30}
-        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
-      />
-    ),
-  },
-  {
-    key: "bids",
-    labelKey: "myBids",
-    renderIcon: (focused) => (
-      <Ionicons
-        name={focused ? "pricetags" : "pricetags-outline"}
-        size={30}
-        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
-      />
-    ),
-  },
-  {
-    key: "my-farmers",
-    labelKey: "producers",
-    renderIcon: (focused) => (
-      <Ionicons
-        name={focused ? "heart" : "heart-outline"}
-        size={30}
-        color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
-      />
-    ),
-  },
-];
 
 const unifiedBuyerTabs: TabItem[] = [
   {
@@ -174,23 +100,14 @@ const unifiedFarmerTabs: TabItem[] = [
 ];
 
 export default function BottomNavBar({
-  role,
-  farmerEnabled,
+  mode = "buyer",
   activeTab,
   onSelectTab,
   sparkleTabs = [],
 }: BottomNavBarProps) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
-  const tabs =
-    farmerEnabled === undefined
-      ? role === "FARMER"
-        ? farmerTabs
-        : buyerTabs
-      : [
-          ...unifiedBuyerTabs,
-          ...(farmerEnabled ? unifiedFarmerTabs : []),
-        ];
+  const tabs = mode === "farmer" ? unifiedFarmerTabs : unifiedBuyerTabs;
   return (
     <View
       style={[

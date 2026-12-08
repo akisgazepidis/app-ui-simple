@@ -3,9 +3,10 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { AppMode } from "../components/RoleToggle";
 import BottomNavBar, {
   type TabKey,
-  type UnifiedTabKey,
 } from "../components/BottomNavBar";
 import BuyerCatalogScreen from "../screens/buyer/HomeScreen";
 import MyFarmersScreen from "../screens/buyer/MyFarmersScreen";
@@ -18,7 +19,11 @@ import type { EarthCategory } from "../data/earthProductCategories";
 import { useLanguage } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
 
-type ScreenKey = "home" | UnifiedTabKey;
+type ScreenKey = TabKey;
+
+const FARMER_TABS: TabKey[] = ["farm", "harvests", "sales"];
+const modeStorageKey = (userId: number) => `appMode:${userId}`;
+const firstTab = (mode: AppMode): ScreenKey => (mode === "farmer" ? "farm" : "home");
 
 interface UnifiedTabsProps {
   user: User;
@@ -62,24 +67,70 @@ export default function UnifiedTabs({
   celebrateFarmerTabs,
 }: UnifiedTabsProps) {
   const [activeScreen, setActiveScreen] = useState<ScreenKey>("home");
+  // Buyer or farmer: each mode has its own tabs. Only farmers can switch.
+  const [savedMode, setModeState] = useState<AppMode>("buyer");
+  const mode: AppMode = user.farmer_enabled ? savedMode : "buyer";
+  const modeRef = useRef<AppMode>("buyer");
   // Tabs that just appeared; each stops sparkling once the user opens it.
   const [sparkleTabs, setSparkleTabs] = useState<TabKey[]>([]);
 
+  const setMode = useCallback(
+    (next: AppMode) => {
+      modeRef.current = next;
+      setModeState(next);
+      AsyncStorage.setItem(modeStorageKey(user.id), next).catch(() => {});
+    },
+    [user.id]
+  );
+
+  // Open in the mode the user last used.
+  useEffect(() => {
+    if (!user.farmer_enabled) return;
+    let cancelled = false;
+    AsyncStorage.getItem(modeStorageKey(user.id))
+      .then((saved) => {
+        if (cancelled || saved !== "farmer" || modeRef.current === "farmer") return;
+        modeRef.current = "farmer";
+        setModeState("farmer");
+        setActiveScreen((current) => (current === "home" ? "farm" : current));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id, user.farmer_enabled]);
+
+  // Right after farmer activation: open the farmer tabs, new ones sparkling.
+  const [celebrated, setCelebrated] = useState<number | undefined>(undefined);
+  if (celebrateFarmerTabs !== celebrated) {
+    setCelebrated(celebrateFarmerTabs);
+    if (celebrateFarmerTabs) {
+      setModeState("farmer");
+      setActiveScreen("farm");
+      setSparkleTabs(["harvests", "sales"]);
+    }
+  }
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
   useEffect(() => {
     if (celebrateFarmerTabs) {
-      setActiveScreen("home");
-      setSparkleTabs(["farm", "harvests", "sales"]);
+      AsyncStorage.setItem(modeStorageKey(user.id), "farmer").catch(() => {});
     }
-  }, [celebrateFarmerTabs]);
+  }, [celebrateFarmerTabs, user.id]);
   const [selectedCategory, setSelectedCategory] =
     useState<EarthCategory | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const [selectedHarvestProduct, setSelectedHarvestProduct] = useState<
+    string | null
+  >(null);
   // The category/search results screen replaces the home screen while open.
-  const showResults = !!(selectedCategory || searchQuery);
+  const showResults = !!(selectedCategory || searchQuery || selectedHarvestProduct);
 
   const closeResults = () => {
     setSelectedCategory(null);
     setSearchQuery(null);
+    setSelectedHarvestProduct(null);
   };
   const handledInitialTabRequest = useRef<number | null>(null);
   // Farm to scroll to, only for the visit right after adding a product.
@@ -99,14 +150,16 @@ export default function UnifiedTabs({
         handledInitialTabRequest.current = initialTabRequestId;
         closeResults();
         setFarmScrollTarget(initialTab === "farm" ? initialFarmId : null);
+        const tabMode: AppMode = FARMER_TABS.includes(initialTab) ? "farmer" : "buyer";
+        if (tabMode !== modeRef.current) setMode(tabMode);
         setActiveScreen(initialTab);
         return;
       }
 
       if (initialTabRequestId === undefined) {
-        setActiveScreen("home");
+        setActiveScreen(firstTab(modeRef.current));
       }
-    }, [initialTab, initialTabRequestId, initialFarmId])
+    }, [initialTab, initialTabRequestId, initialFarmId, setMode])
   );
 
   const handleSelectTab = (tab: TabKey) => {
@@ -124,6 +177,16 @@ export default function UnifiedTabs({
       setActiveScreen(tab);
     }
   };
+
+  const handleChangeMode = (next: AppMode) => {
+    closeResults();
+    setFarmScrollTarget(null);
+    setMode(next);
+    setActiveScreen(firstTab(next));
+  };
+  const modeToggle = user.farmer_enabled
+    ? { mode, onChangeMode: handleChangeMode }
+    : {};
 
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -155,13 +218,21 @@ export default function UnifiedTabs({
       <View style={styles.screenArea}>
         {activeScreen === "home" && showResults ? (
           <CategoryHarvestsScreen
-            key={searchQuery ? `search:${searchQuery}` : `category:${selectedCategory}`}
-            initialCategory={searchQuery ? null : selectedCategory}
+            key={
+              searchQuery
+                ? `search:${searchQuery}`
+                : selectedHarvestProduct
+                  ? `product:${selectedHarvestProduct}`
+                  : `category:${selectedCategory}`
+            }
+            initialCategory={searchQuery || selectedHarvestProduct ? null : selectedCategory}
             searchQuery={searchQuery ?? undefined}
+            initialProduct={selectedHarvestProduct ?? undefined}
             onBack={closeResults}
             onOpenSettings={onOpenProfile}
             onSelectBatch={onSelectBatch}
             onSelectFarmer={onSelectFarmer}
+            currentUserId={user.id}
           />
         ) : activeScreen === "home" ? (
           <BuyerCatalogScreen
@@ -174,6 +245,8 @@ export default function UnifiedTabs({
             onActivateFarmer={onActivateFarmer}
             onSelectCategory={setSelectedCategory}
             onSubmitSearch={setSearchQuery}
+            onSelectHarvestProduct={setSelectedHarvestProduct}
+            {...modeToggle}
           />
         ) : null}
 
@@ -200,6 +273,7 @@ export default function UnifiedTabs({
             onOpenSettings={onOpenProfile}
             onNavigateAddProduct={onNavigateAddProduct}
             onNavigateAddBatch={onNavigateAddBatch}
+            {...modeToggle}
           />
         ) : null}
 
@@ -218,7 +292,7 @@ export default function UnifiedTabs({
 
       {!(activeScreen === "home" && showResults) ? (
         <BottomNavBar
-          farmerEnabled={user.farmer_enabled}
+          mode={mode}
           activeTab={activeScreen}
           onSelectTab={handleSelectTab}
           sparkleTabs={sparkleTabs}

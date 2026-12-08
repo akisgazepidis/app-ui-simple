@@ -2,9 +2,8 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -14,6 +13,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { User } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
 import BirthDateField from "../../components/BirthDateField";
+import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 
 interface LoginScreenProps {
   /** isNewAccount is true right after sign-up, false after a normal login. */
@@ -76,9 +76,10 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
   const isLogin = mode === "login";
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.container}
+      {...KEYBOARD_SCROLL_PROPS}
     >
       <View style={styles.card}>
         <Text style={styles.title}>
@@ -162,7 +163,7 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
           </Text>
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </ScrollView>
   );
 }
 
@@ -174,9 +175,12 @@ const styles = StyleSheet.create({
   nameInput: {
     flex: 1,
   },
-  container: {
+  scroll: {
     flex: 1,
     backgroundColor: uiTheme.colors.background,
+  },
+  container: {
+    flexGrow: 1,
     justifyContent: "center",
     padding: 20,
   },

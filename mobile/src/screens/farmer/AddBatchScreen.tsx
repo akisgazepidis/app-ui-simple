@@ -8,7 +8,14 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { formatDate, parseDisplayDate, sanitizeDateInput } from "../../utils/date";
+import {
+  QUALITY_GRADES,
+  qualityLabel,
+  type PackagingType,
+  type QualityGrade,
+} from "../../utils/batchLabels";
+import { formatDate, formatLocalDate, parseDisplayDate } from "../../utils/date";
+import { DateField } from "../../components/DateField";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
@@ -27,7 +34,6 @@ interface AddBatchScreenProps {
   onSuccess?: (farmId: number) => void;
 }
 
-type PackagingType = "CARTON" | "CRATE" | "SACK";
 
 const PACKAGING_VALUES: PackagingType[] = ["CARTON", "CRATE", "SACK"];
 
@@ -55,7 +61,7 @@ export default function AddBatchScreen({
   const insets = useSafeAreaInsets();
   const isEditMode = !!batch;
   const today = new Date();
-  const todayText = `${today.getDate()}-${today.getMonth() + 1}-${today.getFullYear()}`;
+  const todayText = formatLocalDate(today);
 
   const soldQuantityKg = batch
     ? Number(batch.total_quantity_kg) - Number(batch.remaining_quantity_kg)
@@ -72,6 +78,12 @@ export default function AddBatchScreen({
   );
   const [harvestDate, setHarvestDate] = useState(
     batch?.harvest_date ? formatDate(batch.harvest_date) : todayText
+  );
+  // No default: the farmer has to choose A, B or C for each harvest.
+  const [qualityGrade, setQualityGrade] = useState<QualityGrade | null>(
+    QUALITY_GRADES.includes(batch?.quality_grade as QualityGrade)
+      ? (batch!.quality_grade as QualityGrade)
+      : null
   );
   const [packagingType, setPackagingType] = useState<PackagingType>(
     toPackagingType(batch?.packaging_type)
@@ -129,11 +141,17 @@ export default function AddBatchScreen({
       return;
     }
 
+    if (!qualityGrade) {
+      Alert.alert(t("error"), t("qualityRequired"));
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       if (batch) {
         await api.updateBatch(batch.id, {
+          quality_grade: qualityGrade,
           packaging_type: packagingType,
           total_quantity_kg: quantity,
           min_order_kg: minimumQuantity,
@@ -150,7 +168,7 @@ export default function AddBatchScreen({
           product_id: product.id,
           product_name: product.name,
           variety: product.variety ?? null,
-          quality_grade: "GRADE_A",
+          quality_grade: qualityGrade,
           packaging_type: packagingType,
           total_quantity_kg: quantity,
           min_order_kg: minimumQuantity,
@@ -214,13 +232,19 @@ export default function AddBatchScreen({
         ) : null}
 
         <Text style={styles.label}>{t("harvestDateLabel")}</Text>
-        <TextInput
+        <DateField
           style={styles.input}
+          value={(() => {
+            const iso = parseDisplayDate(harvestDate);
+            return iso ? new Date(`${iso}T00:00:00`) : null;
+          })()}
+          onChange={(date) =>
+            setHarvestDate(
+              formatLocalDate(date)
+            )
+          }
           placeholder="8-12-2026"
-          value={harvestDate}
-          onChangeText={(text) => setHarvestDate(sanitizeDateInput(text))}
-          keyboardType="numbers-and-punctuation"
-          autoCapitalize="none"
+          minimumDate={new Date(2000, 0, 1)}
         />
 
         <Text style={styles.label}>{t("pricePerKg")}</Text>
@@ -240,6 +264,27 @@ export default function AddBatchScreen({
           onChangeText={(text) => setMinOrderKg(sanitizeDecimalInput(text))}
           keyboardType="decimal-pad"
         />
+
+        <Text style={styles.label}>{t("qualityRequiredLabel")}</Text>
+        <View style={styles.pillsRow}>
+          {QUALITY_GRADES.map((grade) => {
+            const active = qualityGrade === grade;
+
+            return (
+              <Pressable
+                key={grade}
+                style={[styles.pill, styles.gradePill, active && styles.pillActive]}
+                onPress={() => setQualityGrade(grade)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                  {qualityLabel(grade)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
         <Text style={styles.label}>{t("packaging")}</Text>
         <View style={styles.pillsRow}>
@@ -341,6 +386,10 @@ const styles = StyleSheet.create({
     borderColor: uiTheme.colors.outline,
     alignItems: "center",
     backgroundColor: uiTheme.colors.surface,
+  },
+  gradePill: {
+    minWidth: 56,
+    alignItems: "center",
   },
   pillActive: {
     backgroundColor: uiTheme.colors.primarySoft,

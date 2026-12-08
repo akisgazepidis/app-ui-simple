@@ -1,9 +1,13 @@
 import React from "react";
 import {
+  Pressable,
   StyleSheet,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { formatDate } from "../utils/date";
+import { ProductIcon } from "./ProductIcon";
+import StarRating from "./StarRating";
 import { Text } from "./FixedText";
 import { useLanguage, type TranslationKey } from "../i18n/LanguageContext";
 import type { BuyerOrder, FarmerSale } from "../types";
@@ -40,11 +44,39 @@ interface OrderCardProps {
   order: BuyerOrder | FarmerSale;
   /** "buyer" shows the farm, "farmer" shows who bought it. */
   perspective: "buyer" | "farmer";
+  /** Buyer only: rate the farmer once the order has arrived. */
+  onRate?: (order: BuyerOrder, stars: number) => void;
+  /** Farmer: show the pickup QR to the courier. */
+  onHandToCourier?: (sale: FarmerSale) => void;
+  /** Buyer: scan the courier's delivery QR. */
+  onScanDelivery?: (order: BuyerOrder) => void;
 }
 
-export default function OrderCard({ order, perspective }: OrderCardProps) {
+const IN_TRANSIT_SHIPMENTS = new Set(["DROPPED_OFF", "OUT_FOR_DELIVERY", "DELIVERED"]);
+
+const RATEABLE_STATUSES = new Set(["DELIVERED", "COMPLETED"]);
+
+export default function OrderCard({
+  order,
+  perspective,
+  onRate,
+  onHandToCourier,
+  onScanDelivery,
+}: OrderCardProps) {
   const { t } = useLanguage();
   const status = getStatusInfo(order);
+  const canRate =
+    perspective === "buyer" && !!onRate && RATEABLE_STATUSES.has(order.status);
+  const isOpen = order.status !== "DISPUTED" && order.status !== "CANCELLED";
+  const pickupSale =
+    perspective === "farmer" && "pickup_url" in order && order.pickup_url
+      ? order
+      : null;
+  const canScanDelivery =
+    perspective === "buyer" &&
+    !!onScanDelivery &&
+    isOpen &&
+    IN_TRANSIT_SHIPMENTS.has(order.shipment_status ?? "");
   const counterparty =
     perspective === "farmer" && "buyer_name" in order
       ? `${t("customer")}: ${order.buyer_business_name || order.buyer_name}`
@@ -53,6 +85,9 @@ export default function OrderCard({ order, perspective }: OrderCardProps) {
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
+        <View style={styles.productIcon}>
+          <ProductIcon name={order.product_name} style={styles.productEmoji} />
+        </View>
         <View style={styles.productInfo}>
           <Text style={styles.productName}>{order.product_name}</Text>
           {order.variety ? (
@@ -96,6 +131,44 @@ export default function OrderCard({ order, perspective }: OrderCardProps) {
         {euro(order.shipping_amount)}
       </Text>
 
+      {pickupSale && onHandToCourier ? (
+        <Pressable
+          style={({ pressed }) => [styles.actionBtn, pressed && styles.actionBtnPressed]}
+          onPress={() => onHandToCourier(pickupSale)}
+          accessibilityRole="button"
+        >
+          <Ionicons name="qr-code-outline" size={20} color="#ffffff" />
+          <Text style={styles.actionBtnText}>{t("handToCourier")}</Text>
+        </Pressable>
+      ) : null}
+
+      {canScanDelivery ? (
+        <Pressable
+          style={({ pressed }) => [styles.actionBtn, pressed && styles.actionBtnPressed]}
+          onPress={() => onScanDelivery?.(order)}
+          accessibilityRole="button"
+        >
+          <Ionicons name="scan-outline" size={20} color="#ffffff" />
+          <Text style={styles.actionBtnText}>{t("receivedScan")}</Text>
+        </Pressable>
+      ) : null}
+
+      {canRate ? (
+        <View style={styles.rateRow}>
+          <Text style={styles.rateLabel}>
+            {t(order.my_rating ? "yourRating" : "rateFarmerPrompt")}
+          </Text>
+          <StarRating
+            value={order.my_rating ?? 0}
+            size={24}
+            emptyColor={uiTheme.colors.muted}
+            onRate={
+              order.my_rating ? undefined : (stars) => onRate?.(order, stars)
+            }
+          />
+        </View>
+      ) : null}
+
       <Text style={styles.meta}>
         {formatDate(order.created_at)}
         {order.tracking_token
@@ -117,6 +190,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 12,
+  },
+  productIcon: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  productEmoji: {
+    fontSize: 30,
   },
   productInfo: {
     flex: 1,
@@ -157,6 +237,38 @@ const styles = StyleSheet.create({
     marginTop: 3,
     fontSize: 14,
     fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  actionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: uiTheme.colors.primary,
+    borderRadius: uiTheme.radius.pill,
+    paddingVertical: 12,
+  },
+  actionBtnPressed: {
+    opacity: 0.75,
+  },
+  actionBtnText: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  rateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: uiTheme.colors.outline,
+  },
+  rateLabel: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: "600",
     color: uiTheme.colors.text,
   },
   meta: {

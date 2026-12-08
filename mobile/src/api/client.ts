@@ -11,6 +11,16 @@ import { File as ExpoFile } from "expo-file-system";
 const TOKEN_KEY = "auth_token";
 
 // Άλλαξέ το με το τοπικό IP του Mac σου (π.χ. http://192.168.1.50:8000) όταν τρέχεις σε κινητό / iOS simulator
+/** Where the courier delivers an order. */
+export interface DeliveryDetails {
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  postal_code: string;
+  notes?: string | null;
+}
+
 export const API_BASE_URL = "http://192.168.1.85:8000";
 
 export async function setToken(token: string) {
@@ -107,8 +117,16 @@ export const api = {
     return data;
   },
 
+  /** Fees added to every order (shipping, service fee), as the server charges them. */
+  getPricing() {
+    return request<{ shipping_amount: string; commission_amount: string }>("/pricing");
+  },
+
   /** Buy directly from a harvest. The purchase is final. */
-  createOrder: async (batchId: number, payload: { quantity_kg: number }) => {
+  createOrder: async (
+    batchId: number,
+    payload: { quantity_kg: number; delivery: DeliveryDetails }
+  ) => {
     return request<Order>(`/batches/${batchId}/orders`, {
       method: "POST",
       body: JSON.stringify(payload),
@@ -117,6 +135,22 @@ export const api = {
 
   getMyOrders: async () => {
     return request<BuyerOrder[]>("/buyers/me/orders");
+  },
+
+  /** Rate the farmer of a delivered order (1-5). Final: cannot be changed. */
+  rateOrder: async (orderId: number, stars: number) => {
+    return request<{ order_id: number; stars: number }>(
+      `/orders/${orderId}/rating`,
+      { method: "POST", body: JSON.stringify({ stars }) }
+    );
+  },
+
+  /** The buyer scanned the courier's delivery QR: completes the order. */
+  confirmDelivery: async (code: string) => {
+    return request<{ order_id: number; status: string }>("/deliveries/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
   },
 
   getMySales: async () => {
@@ -278,7 +312,7 @@ export const api = {
     product_id?: number | null;
     product_name: string;
     variety?: string | null;
-    quality_grade?: "GRADE_A" | "GRADE_B";
+    quality_grade: "GRADE_A" | "GRADE_B" | "GRADE_C";
     packaging_type: "CARTON" | "CRATE" | "SACK";
     total_quantity_kg: number;
     min_order_kg: number;
@@ -292,7 +326,7 @@ export const api = {
   },
 
   updateBatch: async (batchId: number, payload: Partial<{
-    variety: string | null; quality_grade: "GRADE_A" | "GRADE_B";
+    variety: string | null; quality_grade: "GRADE_A" | "GRADE_B" | "GRADE_C";
     packaging_type: "CARTON" | "CRATE" | "SACK"; total_quantity_kg: number;
     min_order_kg: number; starting_price_per_kg: number; harvest_date: string;
   }>) => request<Batch>(`/batches/${batchId}`, { method: "PATCH", body: JSON.stringify(payload) }),

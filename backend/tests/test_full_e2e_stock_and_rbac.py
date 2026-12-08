@@ -60,20 +60,17 @@ farmer_token = login(farmer_email, "Password123!")
 buyer_token = login(buyer_email, "Password123!")
 outsider_token = login(outsider_email, "Password123!") if outsider_email else None
 
-# 1. Create & accept 100kg bid
-st_b, bid = api_req("POST", "/batches/1/bids", buyer_token, {"quantity_kg": 100.0, "offered_price_per_kg": 3.2})
-assert st_b in (200, 201), f"Bid failed: {st_b} {bid}"
-
-st_acc, acc = api_req("POST", f"/bids/{bid['id']}/accept", farmer_token, {})
-assert st_acc in (200, 201), f"Accept failed: {st_acc} {acc}"
+# 1. Buy 100kg directly (creates the order and its shipment)
+st_o, order = api_req("POST", "/batches/1/orders", buyer_token, {"quantity_kg": 100.0})
+assert st_o in (200, 201), f"Purchase failed: {st_o} {order}"
 
 stock_after = float(psql_query("SELECT remaining_quantity_kg FROM harvest_batches WHERE id = 1;"))
 print(f"Batch 1 stock: {stock_before} -> {stock_after}")
 assert stock_after == stock_before - 100.0, f"Expected stock {stock_before - 100.0}, got {stock_after}"
 
-order_id = psql_query(f"SELECT id FROM orders WHERE bid_id = {bid['id']} ORDER BY id DESC LIMIT 1;")
+order_id = order["id"]
 token = psql_query(f"SELECT tracking_token FROM shipments WHERE order_id = {order_id};")
-assert order_id and token, f"Missing order/shipment for bid {bid['id']}"
+assert token, f"Missing shipment for order {order_id}"
 
 # 2. Outsider cannot update shipment status
 if outsider_token:
