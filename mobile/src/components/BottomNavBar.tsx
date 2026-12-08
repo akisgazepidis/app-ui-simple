@@ -1,5 +1,10 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "./FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -7,15 +12,16 @@ import {
   type TranslationKey,
 } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
+import SparkleBadge from "./SparkleBadge";
 
 export type FarmerTabKey = "bids" | "store" | "crop";
 export type BuyerTabKey = "home" | "bids" | "my-farmers";
 export type UnifiedTabKey =
   | "my-farmers"
-  | "my-bids"
+  | "my-orders"
   | "farm"
   | "harvests"
-  | "farmer-offers";
+  | "sales";
 
 export type TabKey = FarmerTabKey | BuyerTabKey | UnifiedTabKey;
 
@@ -24,6 +30,8 @@ interface BottomNavBarProps {
   farmerEnabled?: boolean;
   activeTab: TabKey;
   onSelectTab: (tab: TabKey) => void;
+  /** Newly unlocked tabs that should sparkle until opened. */
+  sparkleTabs?: TabKey[];
 }
 
 interface TabItem {
@@ -39,7 +47,7 @@ const farmerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "storefront" : "storefront-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -50,7 +58,7 @@ const farmerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "leaf" : "leaf-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -61,7 +69,7 @@ const farmerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "pricetags" : "pricetags-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -75,7 +83,7 @@ const buyerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "home" : "home-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -86,7 +94,7 @@ const buyerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "pricetags" : "pricetags-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -97,7 +105,7 @@ const buyerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "heart" : "heart-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -111,18 +119,18 @@ const unifiedBuyerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "home" : "home-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
   {
-    key: "my-bids",
-    labelKey: "sentOffers",
+    key: "my-orders",
+    labelKey: "tabPurchases",
     renderIcon: (focused) => (
       <Ionicons
-        name={focused ? "paper-plane" : "paper-plane-outline"}
-        size={22}
+        name={focused ? "bag-handle" : "bag-handle-outline"}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -136,7 +144,7 @@ const unifiedFarmerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "storefront" : "storefront-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -147,18 +155,18 @@ const unifiedFarmerTabs: TabItem[] = [
     renderIcon: (focused) => (
       <Ionicons
         name={focused ? "leaf" : "leaf-outline"}
-        size={22}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
   },
   {
-    key: "farmer-offers",
-    labelKey: "customerOffers",
+    key: "sales",
+    labelKey: "tabSales",
     renderIcon: (focused) => (
       <Ionicons
-        name={focused ? "mail" : "mail-outline"}
-        size={22}
+        name={focused ? "receipt" : "receipt-outline"}
+        size={30}
         color={focused ? uiTheme.colors.primary : uiTheme.colors.muted}
       />
     ),
@@ -170,6 +178,7 @@ export default function BottomNavBar({
   farmerEnabled,
   activeTab,
   onSelectTab,
+  sparkleTabs = [],
 }: BottomNavBarProps) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -205,8 +214,17 @@ export default function BottomNavBar({
             accessibilityState={{ selected: focused }}
             accessibilityLabel={label}
           >
-            {tab.renderIcon(focused)}
-            <Text style={[styles.label, focused && styles.labelActive]}>
+            {sparkleTabs.includes(tab.key) ? (
+              <SparkleBadge>{tab.renderIcon(focused)}</SparkleBadge>
+            ) : (
+              tab.renderIcon(focused)
+            )}
+            <Text
+              style={[styles.label, focused && styles.labelActive]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+            >
               {label}
             </Text>
           </Pressable>
@@ -244,7 +262,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   label: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "600",
     color: uiTheme.colors.muted,
   },

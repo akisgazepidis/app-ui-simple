@@ -1,22 +1,24 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Image,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
-  useWindowDimensions
+  useWindowDimensions,
 } from "react-native";
+import { KEYBOARD_SCROLL_PROPS, revealViewInScroll } from "../../utils/keyboard";
+import { Text, TextInput } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { Farm, FarmerProfile, Product } from "../../types";
 import { getProductEmoji } from "../../data/earthProductIcons";
+import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
 import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
@@ -69,7 +71,16 @@ export default function FarmerProfileScreen({
   const [deletingProductId, setDeletingProductId] = useState<number | null>(
     null
   );
-  const [editProductsMode, setEditProductsMode] = useState(false);
+  // Farm whose products are in edit mode (each farm has its own ☰ button).
+  const [editProductsFarmId, setEditProductsFarmId] = useState<number | null>(
+    null
+  );
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editProductVariety, setEditProductVariety] = useState<string | null>(
+    null
+  );
+  const [editProductDescription, setEditProductDescription] = useState("");
+  const [savingProduct, setSavingProduct] = useState(false);
 
   const [showAddFarm, setShowAddFarm] = useState(false);
   const [farmName, setFarmName] = useState("");
@@ -97,6 +108,130 @@ export default function FarmerProfileScreen({
   const activeFarm: Farm | undefined = profile?.farms.find(
     (farm) => farm.id === selectedFarmId
   );
+
+  // --- Scroll-spy: one list with every farm's products; the farm tabs
+  // follow the scroll position, and tapping a tab scrolls to its farm. ---
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const tabsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollYRef = useRef(0);
+  const tabsHeightRef = useRef(0);
+  const sheetYRef = useRef<number | null>(null);
+  const productsCardYRef = useRef<number | null>(null);
+  const productsListYRef = useRef<number | null>(null);
+  const farmSectionYRef = useRef<Record<number, number>>({});
+  const tabXRef = useRef<Record<number, number>>({});
+  const spyLockUntilRef = useRef(0);
+  const pendingScrollFarmIdRef = useRef<number | null>(initialFarmId);
+  const stickAt = heroHeight - SHEET_OVERLAP - insets.top;
+  const scrollY = useRef(new Animated.Value(0)).current;
+  // Pulling down past the top stretches the cover so it always sits behind the
+  // name; scaling by (1 + pull/H) and shifting by pull/2 keeps its top pinned.
+  const heroStretchStyle = {
+    transform: [
+      {
+        translateY: scrollY.interpolate({
+          inputRange: [-heroHeight, 0],
+          outputRange: [heroHeight / 2, 0],
+          extrapolateRight: "clamp" as const,
+        }),
+      },
+      {
+        scale: scrollY.interpolate({
+          inputRange: [-heroHeight, 0],
+          outputRange: [2, 1],
+          extrapolateRight: "clamp" as const,
+        }),
+      },
+    ],
+  };
+  // Fade the name out before it scrolls past the top of the cover.
+  const heroIdentityOpacity = scrollY.interpolate({
+    inputRange: [Math.max(0, stickAt - 140), Math.max(1, stickAt - 50)],
+    outputRange: [1, 0],
+    extrapolate: "clamp",
+  });
+
+  const getFarmSectionTop = (farmId: number): number | null => {
+    const sectionY = farmSectionYRef.current[farmId];
+    if (
+      sheetYRef.current == null ||
+      productsCardYRef.current == null ||
+      productsListYRef.current == null ||
+      sectionY == null
+    ) {
+      return null;
+    }
+    return (
+      sheetYRef.current +
+      productsCardYRef.current +
+      productsListYRef.current +
+      sectionY
+    );
+  };
+
+  const scrollToFarm = (farmId: number, animated: boolean): boolean => {
+    const top = getFarmSectionTop(farmId);
+    if (top == null) return false;
+
+    let target = Math.max(0, top - tabsHeightRef.current - 4);
+    // The first farm is already on screen at the top: don't hide the hero.
+    if (profile?.farms[0]?.id === farmId) {
+      target = Math.min(target, scrollYRef.current);
+    }
+
+    spyLockUntilRef.current = Date.now() + 700;
+    scrollRef.current?.scrollTo({ y: target, animated });
+    return true;
+  };
+
+  const tryPendingFarmScroll = () => {
+    const pendingId = pendingScrollFarmIdRef.current;
+    if (pendingId == null || !profile) return;
+    if (profile.farms[0]?.id === pendingId) {
+      pendingScrollFarmIdRef.current = null;
+      return;
+    }
+    if (scrollToFarm(pendingId, false)) {
+      pendingScrollFarmIdRef.current = null;
+    }
+  };
+
+  const handleSelectFarmTab = (farmId: number) => {
+    setSelectedFarmId(farmId);
+    scrollToFarm(farmId, true);
+  };
+
+  const syncActiveFarmWithScroll = (
+    y: number,
+    viewportHeight: number,
+    contentHeight: number
+  ) => {
+    if (!profile || profile.farms.length < 2) return;
+    if (Date.now() < spyLockUntilRef.current) return;
+
+    const probe = y + tabsHeightRef.current + 12;
+    let currentId = profile.farms[0].id;
+
+    for (const farm of profile.farms) {
+      const top = getFarmSectionTop(farm.id);
+      if (top != null && top <= probe) currentId = farm.id;
+    }
+
+    // When the list can't scroll any further, the last farm is the one in view.
+    const atBottom = y > 0 && y + viewportHeight >= contentHeight - 24;
+    if (atBottom) currentId = profile.farms[profile.farms.length - 1].id;
+
+    setSelectedFarmId((previous) =>
+      previous === currentId ? previous : currentId
+    );
+  };
+
+  useEffect(() => {
+    if (selectedFarmId == null) return;
+    const x = tabXRef.current[selectedFarmId];
+    if (x == null) return;
+    tabsScrollRef.current?.scrollTo({ x: Math.max(0, x - 40), animated: true });
+  }, [selectedFarmId]);
 
   const handleToggleSaveFarmer = async () => {
     if (!currentUserId || !profile) return;
@@ -306,8 +441,7 @@ export default function FarmerProfileScreen({
     }
   };
 
-  const handleOpenAddProduct = () => {
-    const targetFarmId = activeFarm?.id ?? profile?.farms[0]?.id ?? 0;
+  const handleOpenAddProduct = (targetFarmId: number) => {
 
     if (onNavigateAddProduct) {
       onNavigateAddProduct({
@@ -323,11 +457,9 @@ export default function FarmerProfileScreen({
   };
 
   const handleOpenAddBatch = (product: Product) => {
-    if (!activeFarm) return;
-
     if (onNavigateAddBatch) {
       onNavigateAddBatch({
-        farmId: activeFarm.id,
+        farmId: product.farm_id,
         product,
       });
     } else {
@@ -335,6 +467,37 @@ export default function FarmerProfileScreen({
         t("addHarvestTitle"),
         t("addBatchNavigatorMessage")
       );
+    }
+  };
+
+  const handleOpenEditProduct = (product: Product) => {
+    setEditingProduct(product);
+    setEditProductVariety(product.variety ?? null);
+    setEditProductDescription(product.description ?? "");
+  };
+
+  const handleCloseEditProduct = () => {
+    setEditingProduct(null);
+    setEditProductVariety(null);
+    setEditProductDescription("");
+  };
+
+  const handleSaveProduct = async () => {
+    if (!editingProduct) return;
+
+    setSavingProduct(true);
+
+    try {
+      await api.updateFarmProduct(editingProduct.farm_id, editingProduct.id, {
+        variety: editProductVariety,
+        description: editProductDescription.trim() || null,
+      });
+      handleCloseEditProduct();
+      await loadProfile(false);
+    } catch (err: any) {
+      Alert.alert(t("error"), err?.message || t("productUpdateFailed"));
+    } finally {
+      setSavingProduct(false);
     }
   };
 
@@ -438,7 +601,7 @@ export default function FarmerProfileScreen({
 
   return (
     <View style={styles.profileScreen}>
-      <View style={[styles.hero, { height: heroHeight }]}>
+      <Animated.View style={[styles.hero, { height: heroHeight }, heroStretchStyle]}>
         {profile.cover_url ? (
           <Image
             source={{ uri: profile.cover_url }}
@@ -457,31 +620,51 @@ export default function FarmerProfileScreen({
 
         <View style={styles.heroScrim} />
 
-      </View>
+      </Animated.View>
 
-      <ScrollView
-        style={styles.sheetScroll}
+      <Animated.ScrollView
+        ref={scrollRef}
+        style={[styles.sheetScroll, { marginTop: insets.top }]}
         contentContainerStyle={[
           styles.sheetScrollContent,
           {
             paddingBottom: Math.max(insets.bottom, 16) + 24,
           },
         ]}
-        onScroll={(event) => {
-          const shouldShow =
-            event.nativeEvent.contentOffset.y < heroHeight - SHEET_OVERLAP;
+        stickyHeaderIndices={[1]}
+        {...KEYBOARD_SCROLL_PROPS}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          {
+            useNativeDriver: true,
+            listener: (event: any) => {
+          const y = event.nativeEvent.contentOffset.y;
+          scrollYRef.current = y;
+          const shouldShow = y < stickAt;
 
           setShowHeroInteractions((current) =>
             current === shouldShow ? current : shouldShow
           );
-        }}
+          syncActiveFarmWithScroll(
+            y,
+            event.nativeEvent.layoutMeasurement.height,
+            event.nativeEvent.contentSize.height
+          );
+            },
+          }
+        )}
         scrollEventThrottle={16}
       >
         <View
           pointerEvents="box-none"
-          style={{ height: heroHeight - SHEET_OVERLAP }}
+          style={{ height: stickAt }}
         >
-          <View style={[styles.heroIdentity, { bottom: 16 }]}>
+          <Animated.View
+            style={[
+              styles.heroIdentity,
+              { bottom: 16, opacity: heroIdentityOpacity },
+            ]}
+          >
 
             <View style={styles.heroInfo}>
               <Text style={styles.heroName}>{profile.full_name}</Text>
@@ -494,7 +677,7 @@ export default function FarmerProfileScreen({
                     <>
                       <Ionicons
                         name="location-outline"
-                        size={15}
+                        size={23}
                         color={uiTheme.colors.surface}
                       />
                       <Text style={styles.heroRegion}>
@@ -507,7 +690,7 @@ export default function FarmerProfileScreen({
                     <>
                       <MaterialCommunityIcons
                         name="image-filter-hdr"
-                        size={16}
+                        size={24}
                         color={uiTheme.colors.surface}
                       />
                       <Text style={styles.heroRegion}>
@@ -525,8 +708,8 @@ export default function FarmerProfileScreen({
                       hitSlop={8}
                     >
                       <Ionicons
-                        name="pencil"
-                        size={14}
+                        name="create-outline"
+                        size={23}
                         color={uiTheme.colors.primary}
                       />
                     </Pressable>
@@ -535,76 +718,94 @@ export default function FarmerProfileScreen({
                 </View>
               ) : null}
             </View>
+          </Animated.View>
+        </View>
+
+        <View
+          style={styles.stickyTabs}
+          onLayout={(event) => {
+            tabsHeightRef.current = event.nativeEvent.layout.height;
+          }}
+        >
+          <View style={styles.chromeBar}>
+            {profile.farms.length > 0 ? (
+              <ScrollView
+                ref={tabsScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chromeTabsRow}
+                style={styles.tabsScroll}
+              >
+                {profile.farms.map((farm) => {
+                  const isSelected = farm.id === activeFarm?.id;
+
+                  return (
+                    <View
+                      key={farm.id}
+                      onLayout={(event) => {
+                        tabXRef.current[farm.id] = event.nativeEvent.layout.x;
+                      }}
+                      style={[
+                        styles.chromeTab,
+                        isSelected && styles.chromeTabActive,
+                      ]}
+                    >
+                      <Pressable
+                        style={styles.chromeTabLabel}
+                        onPress={() => handleSelectFarmTab(farm.id)}
+                        accessibilityRole="button"
+                      >
+                        <Text
+                          style={[
+                            styles.chromeTabText,
+                            isSelected && styles.chromeTabTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {farm.name}
+                        </Text>
+                      </Pressable>
+
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <Text style={[styles.emptyText, styles.tabsScroll]}>
+                {t("noFarmAddedYet")}
+              </Text>
+            )}
+
+            {isOwner ? (
+              <Pressable
+                style={[
+                  styles.chromeAddBtn,
+                  showAddFarm && styles.chromeAddBtnActive,
+                ]}
+                onPress={() => setShowAddFarm((previous) => !previous)}
+                accessibilityLabel={t("addFarmAccessibility")}
+              >
+                <Text
+                  style={[
+                    styles.chromeAddText,
+                    showAddFarm && styles.chromeAddTextActive,
+                  ]}
+                >
+                  {showAddFarm ? "×" : "+"}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
-        <View style={styles.contentSheet}>
+        <View
+          style={styles.contentSheet}
+          onLayout={(event) => {
+            sheetYRef.current = event.nativeEvent.layout.y;
+            tryPendingFarmScroll();
+          }}
+        >
           <View style={styles.farmSection}>
-            <View style={styles.chromeBar}>
-              {profile.farms.length > 0 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.chromeTabsRow}
-                  style={styles.tabsScroll}
-                >
-                  {profile.farms.map((farm) => {
-                    const isSelected = farm.id === activeFarm?.id;
-
-                    return (
-                      <View
-                        key={farm.id}
-                        style={[
-                          styles.chromeTab,
-                          isSelected && styles.chromeTabActive,
-                        ]}
-                      >
-                        <Pressable
-                          style={styles.chromeTabLabel}
-                          onPress={() => setSelectedFarmId(farm.id)}
-                          accessibilityRole="button"
-                        >
-                          <Text
-                            style={[
-                              styles.chromeTabText,
-                              isSelected && styles.chromeTabTextActive,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {farm.name}
-                          </Text>
-                        </Pressable>
-
-                      </View>
-                    );
-                  })}
-                </ScrollView>
-              ) : (
-                <Text style={[styles.emptyText, styles.tabsScroll]}>
-                  {t("noFarmAddedYet")}
-                </Text>
-              )}
-
-              {isOwner ? (
-                <Pressable
-                  style={[
-                    styles.chromeAddBtn,
-                    showAddFarm && styles.chromeAddBtnActive,
-                  ]}
-                  onPress={() => setShowAddFarm((previous) => !previous)}
-                  accessibilityLabel={t("addFarmAccessibility")}
-                >
-                  <Text
-                    style={[
-                      styles.chromeAddText,
-                      showAddFarm && styles.chromeAddTextActive,
-                    ]}
-                  >
-                    {showAddFarm ? "×" : "+"}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
 
             {isOwner && showAddFarm ? (
               <View style={styles.farmFormCard}>
@@ -621,6 +822,14 @@ export default function FarmerProfileScreen({
                   value={farmRegion}
                   onChange={(unit) => setFarmRegion(unit)}
                   placeholder={t("regionalUnitPlaceholder")}
+                  onOpen={(view) =>
+                    revealViewInScroll(
+                      scrollRef.current,
+                      scrollYRef.current,
+                      view,
+                      insets.top + 80
+                    )
+                  }
                 />
 
                 <TextInput
@@ -660,6 +869,14 @@ export default function FarmerProfileScreen({
                   value={editFarmRegion}
                   onChange={(unit) => setEditFarmRegion(unit)}
                   placeholder={t("regionalUnitPlaceholder")}
+                  onOpen={(view) =>
+                    revealViewInScroll(
+                      scrollRef.current,
+                      scrollYRef.current,
+                      view,
+                      insets.top + 80
+                    )
+                  }
                 />
 
                 <TextInput
@@ -714,57 +931,109 @@ export default function FarmerProfileScreen({
             ) : null}
           </View>
 
-          <View style={styles.addedProductsCard}>
-            <View style={styles.productsHeaderRow}>
-              <Text style={styles.productsHeading}>
-                {t("farmProductsTitle")}
-              </Text>
-
-              {isOwner ? (
-                <View style={styles.productHeaderActions}>
-                  {activeFarm ? (
-                    <Pressable
-                      style={styles.addProductHeaderBtn}
-                      onPress={handleOpenAddProduct}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("addProductAccessibility")}
-                    >
-                      <Ionicons
-                        name="add"
-                        size={22}
-                        color={uiTheme.colors.primary}
-                      />
-                    </Pressable>
-                  ) : null}
-
-                  <Pressable
-                    style={[
-                      styles.editProductsTopRightBtn,
-                      editProductsMode && styles.editProductsTopRightBtnActive,
-                    ]}
-                    onPress={() =>
-                      setEditProductsMode((previous) => !previous)
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={t("editProductsAccessibility")}
-                  >
-                    <Ionicons
-                      name={editProductsMode ? "checkmark" : "menu-outline"}
-                      size={18}
-                      color={uiTheme.colors.primary}
-                    />
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
-
-            {activeFarm?.products && activeFarm.products.length > 0 ? (
-              <View style={styles.verticalList}>
-                {activeFarm.products.map((product) => {
-                  const isDeleting = deletingProductId === product.id;
+          <View
+            style={styles.addedProductsCard}
+            onLayout={(event) => {
+              productsCardYRef.current = event.nativeEvent.layout.y;
+              tryPendingFarmScroll();
+            }}
+          >
+            {profile.farms.length > 0 ? (
+              <View
+                style={styles.verticalList}
+                onLayout={(event) => {
+                  productsListYRef.current = event.nativeEvent.layout.y;
+                  tryPendingFarmScroll();
+                }}
+              >
+                {profile.farms.map((farm, farmIndex) => {
+                  const farmProducts = farm.products ?? [];
+                  const isLastFarm = farmIndex === profile.farms.length - 1;
 
                   return (
-                    <View key={product.id} style={styles.productRow}>
+                <View
+                  key={farm.id}
+                  style={
+                    isLastFarm && profile.farms.length > 1
+                      ? { minHeight: windowHeight * 0.75 }
+                      : undefined
+                  }
+                  onLayout={(event) => {
+                    farmSectionYRef.current[farm.id] =
+                      event.nativeEvent.layout.y;
+                    tryPendingFarmScroll();
+                  }}
+                >
+                  <View
+                    style={[
+                      styles.productsHeaderRow,
+                      farmIndex > 0 && styles.farmSectionHeaderSpaced,
+                    ]}
+                  >
+                    <Text style={styles.productsHeading} numberOfLines={1}>
+                      {farm.name}
+                    </Text>
+
+                    {isOwner ? (
+                      <View style={styles.productHeaderActions}>
+                        <Pressable
+                          style={styles.addProductHeaderBtn}
+                          onPress={() => handleOpenAddProduct(farm.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t("addProductAccessibility")}: ${farm.name}`}
+                        >
+                          <Ionicons
+                            name="add"
+                            size={34}
+                            color={uiTheme.colors.primary}
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          style={[
+                            styles.editProductsTopRightBtn,
+                            editProductsFarmId === farm.id &&
+                              styles.editProductsTopRightBtnActive,
+                          ]}
+                          onPress={() => {
+                            handleCloseEditProduct();
+                            setEditProductsFarmId((previous) =>
+                              previous === farm.id ? null : farm.id
+                            );
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t("editProductsAccessibility")}: ${farm.name}`}
+                        >
+                          <Ionicons
+                            name={
+                              editProductsFarmId === farm.id
+                                ? "checkmark"
+                                : "menu-outline"
+                            }
+                            size={30}
+                            color={uiTheme.colors.primary}
+                          />
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {farmProducts.length === 0 ? (
+                    <Text style={[styles.emptyText, styles.farmSectionEmpty]}>
+                      {t("noFarmProducts")}
+                    </Text>
+                  ) : null}
+
+                {farmProducts.map((product) => {
+                  const isDeleting = deletingProductId === product.id;
+                  const isEditing =
+                    editProductsFarmId === farm.id &&
+                    editingProduct?.id === product.id;
+                  const varietyOptions = getProductVarieties(product.name);
+
+                  return (
+                    <React.Fragment key={product.id}>
+                    <View style={styles.productRow}>
                       <View style={styles.productIconBox}>
                         <Text style={styles.productIconText}>
                           {getProductEmoji(product.name)}
@@ -774,8 +1043,12 @@ export default function FarmerProfileScreen({
                       <View style={styles.productTextCol}>
                         <Text style={styles.productName}>
                           {product.name}
-                          {product.variety ? ` · ${product.variety}` : ""}
                         </Text>
+                        {product.variety ? (
+                          <Text style={styles.productVariety} numberOfLines={1}>
+                            {product.variety}
+                          </Text>
+                        ) : null}
                         {product.description ? (
                           <Text style={styles.productDesc}>
                             {product.description}
@@ -784,7 +1057,33 @@ export default function FarmerProfileScreen({
                       </View>
 
                       {isOwner ? (
-                        editProductsMode ? (
+                        editProductsFarmId === farm.id ? (
+                          <View style={styles.productEditActions}>
+                          <Pressable
+                            style={[
+                              styles.editProductBtn,
+                              isEditing && styles.editProductBtnActive,
+                            ]}
+                            onPress={() =>
+                              isEditing
+                                ? handleCloseEditProduct()
+                                : handleOpenEditProduct(product)
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t("editProductTitle")}: ${
+                              product.name
+                            }`}
+                          >
+                            <Ionicons
+                              name="create-outline"
+                              size={24}
+                              color={
+                                isEditing
+                                  ? uiTheme.colors.surface
+                                  : uiTheme.colors.primary
+                              }
+                            />
+                          </Pressable>
                           <Pressable
                             style={[
                               styles.deleteProductBtn,
@@ -793,7 +1092,7 @@ export default function FarmerProfileScreen({
                             disabled={isDeleting}
                             onPress={() =>
                               handleDeleteProduct(
-                                activeFarm.id,
+                                farm.id,
                                 product.id,
                                 product.name
                               )
@@ -806,6 +1105,7 @@ export default function FarmerProfileScreen({
                               {isDeleting ? "…" : "×"}
                             </Text>
                           </Pressable>
+                          </View>
                         ) : (
                           <Pressable
                             style={styles.addCropBtn}
@@ -816,27 +1116,115 @@ export default function FarmerProfileScreen({
                           >
                             <Ionicons
                               name="leaf-outline"
-                              size={18}
+                              size={27}
                               color={uiTheme.colors.primary}
                             />
                           </Pressable>
                         )
                       ) : null}
                     </View>
+
+                    {isOwner && isEditing ? (
+                      <View style={styles.farmFormCard}>
+                        <Text style={styles.cardTitle}>
+                          {t("editProductTitle")}: {product.name}
+                        </Text>
+
+                        {varietyOptions.length > 0 ? (
+                          <>
+                            <Text style={styles.formLabel}>
+                              {t("varietyOptional")}
+                            </Text>
+                            <View style={styles.varietyChips}>
+                              {[null, ...varietyOptions].map((option) => {
+                                const active = editProductVariety === option;
+
+                                return (
+                                  <Pressable
+                                    key={option ?? "__none__"}
+                                    style={[
+                                      styles.varietyChip,
+                                      active && styles.varietyChipActive,
+                                    ]}
+                                    onPress={() =>
+                                      setEditProductVariety(option)
+                                    }
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.varietyChipText,
+                                        active && styles.varietyChipTextActive,
+                                      ]}
+                                    >
+                                      {option ?? t("noVariety")}
+                                    </Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                          </>
+                        ) : null}
+
+                        <Text style={styles.formLabel}>
+                          {t("descriptionOptional")}
+                        </Text>
+                        <TextInput
+                          style={[styles.input, styles.multilineInput]}
+                          placeholder={t("descriptionPlaceholder")}
+                          value={editProductDescription}
+                          onChangeText={setEditProductDescription}
+                          multiline
+                        />
+
+                        <View style={styles.editFarmActions}>
+                          <Pressable
+                            style={styles.cancelFarmBtn}
+                            onPress={handleCloseEditProduct}
+                            disabled={savingProduct}
+                          >
+                            <Text style={styles.cancelFarmBtnText}>
+                              {t("cancel")}
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            style={[
+                              styles.primaryBtn,
+                              savingProduct && styles.btnDisabled,
+                            ]}
+                            onPress={handleSaveProduct}
+                            disabled={savingProduct}
+                          >
+                            <Text style={styles.primaryBtnText}>
+                              {savingProduct ? t("saving") : t("saveAction")}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : null}
+                    </React.Fragment>
+                  );
+                })}
+                </View>
                   );
                 })}
               </View>
             ) : (
               <Text style={styles.emptyText}>
-                {activeFarm
-                  ? t("noFarmProducts")
-                  : t("selectOrCreateFarmForProducts")}
+                {t("selectOrCreateFarmForProducts")}
               </Text>
             )}
           </View>
         </View>
-      </ScrollView>
-      
+      </Animated.ScrollView>
+
+      {!showHeroInteractions ? (
+        <View
+          pointerEvents="none"
+          style={[styles.statusBand, { height: insets.top }]}
+        />
+      ) : null}
+
       {showHeroInteractions ? (
         <View
           pointerEvents="box-none"
@@ -992,13 +1380,32 @@ const styles = StyleSheet.create({
   sheetScrollContent: {
     flexGrow: 1,
   },
-  contentSheet: {
-    flexGrow: 1,
+  stickyTabs: {
     backgroundColor: uiTheme.colors.background,
     borderTopLeftRadius: uiTheme.radius.card,
     borderTopRightRadius: uiTheme.radius.card,
+    paddingHorizontal: 28,
+    paddingTop: 12,
+    paddingBottom: 10,
+  },
+  statusBand: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: uiTheme.colors.background,
+  },
+  farmSectionHeaderSpaced: {
+    marginTop: 22,
+  },
+  farmSectionEmpty: {
+    paddingVertical: 12,
+  },
+  contentSheet: {
+    flexGrow: 1,
+    backgroundColor: uiTheme.colors.background,
     paddingHorizontal: 16,
-    paddingTop: 20,
+    paddingTop: 0,
     gap: 12,
   },
   center: {
@@ -1057,13 +1464,16 @@ const styles = StyleSheet.create({
     borderRadius: uiTheme.radius.card,
     padding: 12,
     gap: 12,
+    paddingHorizontal: 12,
+    paddingTop: 0,
+    paddingBottom: 12,
   },
   chromeBar: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "transparent",
     paddingHorizontal: 0,
-    paddingTop: 4,
+    paddingTop: 0,
   },
   tabsScroll: {
     flex: 1,
@@ -1186,6 +1596,8 @@ const styles = StyleSheet.create({
     borderBottomColor: uiTheme.colors.outline,
   },
   productsHeading: {
+    flexShrink: 1,
+    marginRight: 8,
     fontSize: 15,
     fontWeight: "700",
     color: uiTheme.colors.text,
@@ -1196,17 +1608,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   addProductHeaderBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   editProductsTopRightBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
@@ -1228,15 +1640,15 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   productIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 64,
+    height: 64,
+    borderRadius: 16,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   productIconText: {
-    fontSize: 18,
+    fontSize: 36,
     fontWeight: "700",
     color: uiTheme.colors.primary,
   },
@@ -1244,9 +1656,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   productName: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: "600",
     color: uiTheme.colors.text,
+  },
+  // Same look as the subtitle on the home screen harvest cards.
+  productVariety: {
+    fontSize: 14,
+    color: "#6b7280",
+    marginTop: 1,
   },
   productDesc: {
     fontSize: 13,
@@ -1254,24 +1672,74 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   addCropBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
+  productEditActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  editProductBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: uiTheme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  editProductBtnActive: {
+    backgroundColor: uiTheme.colors.primary,
+  },
+  formLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: uiTheme.colors.text,
+  },
+  multilineInput: {
+    minHeight: 72,
+    textAlignVertical: "top",
+  },
+  varietyChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  varietyChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: uiTheme.radius.pill,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    backgroundColor: uiTheme.colors.surface,
+  },
+  varietyChipActive: {
+    backgroundColor: uiTheme.colors.primarySoft,
+    borderColor: uiTheme.colors.primarySoft,
+  },
+  varietyChipText: {
+    fontSize: 13,
+    color: uiTheme.colors.text,
+  },
+  varietyChipTextActive: {
+    color: uiTheme.colors.primary,
+    fontWeight: "700",
+  },
   deleteProductBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: "#fee2e2",
     alignItems: "center",
     justifyContent: "center",
   },
   deleteProductText: {
-    fontSize: 16,
-    lineHeight: 18,
+    fontSize: 25,
+    lineHeight: 27,
     fontWeight: "700",
     color: "#b91c1c",
   },
@@ -1337,9 +1805,9 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   heroFarmEditBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: "rgba(255, 255, 255, 0.9)",
     alignItems: "center",
     justifyContent: "center",

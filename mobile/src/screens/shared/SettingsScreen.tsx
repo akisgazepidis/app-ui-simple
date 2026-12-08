@@ -1,5 +1,10 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Text } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
 import { User } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
@@ -9,12 +9,11 @@ import BottomNavBar, {
 } from "../components/BottomNavBar";
 import BuyerCatalogScreen from "../screens/buyer/HomeScreen";
 import MyFarmersScreen from "../screens/buyer/MyFarmersScreen";
-import MyBidsScreen from "../screens/buyer/MyBidsScreen";
+import OrdersScreen from "../screens/shared/OrdersScreen";
 import FarmerProfileScreen from "../screens/farmer/FarmerProfileScreen";
 import FarmerCropScreen from "../screens/farmer/FarmerCropScreen";
-import IncomingBidsScreen from "../screens/farmer/IncomingBidsScreen";
 import CategoryHarvestsScreen from "../screens/buyer/CategoryHarvestsScreen";
-import type { CatalogSearchItem, Farm, Product, User } from "../types";
+import type { Batch, CatalogSearchItem, Farm, Product, User } from "../types";
 import type { EarthCategory } from "../data/earthProductCategories";
 import { useLanguage } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
@@ -36,9 +35,14 @@ interface UnifiedTabsProps {
     farmId: number;
     product: Product;
   }) => void;
+  onEditBatch?: (batch: Batch) => void;
   onActivateFarmer?: () => void;
-  initialTab?: "harvests";
+  initialTab?: "harvests" | "my-orders" | "farm";
   initialTabRequestId?: number;
+  // Farm to scroll to when the farm tab is opened from another screen.
+  initialFarmId?: number | null;
+  /** Changes (timestamp) right after farmer activation: the new tabs sparkle. */
+  celebrateFarmerTabs?: number;
 }
 
 export default function UnifiedTabs({
@@ -50,44 +54,73 @@ export default function UnifiedTabs({
   onLogout,
   onNavigateAddProduct,
   onNavigateAddBatch,
+  onEditBatch,
   onActivateFarmer,
   initialTab,
   initialTabRequestId,
+  initialFarmId = null,
+  celebrateFarmerTabs,
 }: UnifiedTabsProps) {
   const [activeScreen, setActiveScreen] = useState<ScreenKey>("home");
+  // Tabs that just appeared; each stops sparkling once the user opens it.
+  const [sparkleTabs, setSparkleTabs] = useState<TabKey[]>([]);
+
+  useEffect(() => {
+    if (celebrateFarmerTabs) {
+      setActiveScreen("home");
+      setSparkleTabs(["farm", "harvests", "sales"]);
+    }
+  }, [celebrateFarmerTabs]);
   const [selectedCategory, setSelectedCategory] =
     useState<EarthCategory | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  // The category/search results screen replaces the home screen while open.
+  const showResults = !!(selectedCategory || searchQuery);
+
+  const closeResults = () => {
+    setSelectedCategory(null);
+    setSearchQuery(null);
+  };
   const handledInitialTabRequest = useRef<number | null>(null);
+  // Farm to scroll to, only for the visit right after adding a product.
+  // Cleared when the user leaves the farm tab, so later visits start at
+  // the top like normal.
+  const [farmScrollTarget, setFarmScrollTarget] = useState<number | null>(
+    null
+  );
 
   useFocusEffect(
     useCallback(() => {
       if (
-        initialTab === "harvests" &&
+        initialTab &&
         initialTabRequestId !== undefined &&
         handledInitialTabRequest.current !== initialTabRequestId
       ) {
         handledInitialTabRequest.current = initialTabRequestId;
-        setSelectedCategory(null);
-        setActiveScreen("harvests");
+        closeResults();
+        setFarmScrollTarget(initialTab === "farm" ? initialFarmId : null);
+        setActiveScreen(initialTab);
         return;
       }
 
       if (initialTabRequestId === undefined) {
         setActiveScreen("home");
       }
-    }, [initialTab, initialTabRequestId])
+    }, [initialTab, initialTabRequestId, initialFarmId])
   );
 
   const handleSelectTab = (tab: TabKey) => {
     if (
       tab === "home" ||
       tab === "my-farmers" ||
-      tab === "my-bids" ||
+      tab === "my-orders" ||
       tab === "farm" ||
       tab === "harvests" ||
-      tab === "farmer-offers"
+      tab === "sales"
     ) {
-      setSelectedCategory(null);
+      closeResults();
+      setSparkleTabs((current) => current.filter((key) => key !== tab));
+      if (tab !== "farm") setFarmScrollTarget(null);
       setActiveScreen(tab);
     }
   };
@@ -97,7 +130,7 @@ export default function UnifiedTabs({
 
   return (
     <View style={styles.container}>
-      {activeScreen !== "home" ? (
+      {activeScreen !== "home" && activeScreen !== "farm" ? (
         <View
           style={[
             styles.backHeader,
@@ -120,12 +153,15 @@ export default function UnifiedTabs({
       ) : null}
 
       <View style={styles.screenArea}>
-        {activeScreen === "home" && selectedCategory ? (
+        {activeScreen === "home" && showResults ? (
           <CategoryHarvestsScreen
-            initialCategory={selectedCategory}
-            onBack={() => setSelectedCategory(null)}
+            key={searchQuery ? `search:${searchQuery}` : `category:${selectedCategory}`}
+            initialCategory={searchQuery ? null : selectedCategory}
+            searchQuery={searchQuery ?? undefined}
+            onBack={closeResults}
             onOpenSettings={onOpenProfile}
             onSelectBatch={onSelectBatch}
+            onSelectFarmer={onSelectFarmer}
           />
         ) : activeScreen === "home" ? (
           <BuyerCatalogScreen
@@ -137,6 +173,7 @@ export default function UnifiedTabs({
             onLogout={onLogout}
             onActivateFarmer={onActivateFarmer}
             onSelectCategory={setSelectedCategory}
+            onSubmitSearch={setSearchQuery}
           />
         ) : null}
 
@@ -147,13 +184,20 @@ export default function UnifiedTabs({
           />
         ) : null}
 
-        {activeScreen === "my-bids" ? <MyBidsScreen /> : null}
+        {activeScreen === "my-orders" ? (
+          <OrdersScreen perspective="buyer" />
+        ) : null}
 
         {activeScreen === "farm" ? (
           <FarmerProfileScreen
+            // Remount on each request so the new product shows and the
+            // screen scrolls to the farm it was added to.
+            key={`farm-${initialTabRequestId ?? 0}`}
             farmerId={user.id}
+            initialFarmId={farmScrollTarget}
             currentUserId={user.id}
             isOwner
+            onOpenSettings={onOpenProfile}
             onNavigateAddProduct={onNavigateAddProduct}
             onNavigateAddBatch={onNavigateAddBatch}
           />
@@ -163,17 +207,21 @@ export default function UnifiedTabs({
           <FarmerCropScreen
             farmerId={user.id}
             onSelectBatch={onSelectBatch}
+            onEditBatch={onEditBatch}
           />
         ) : null}
 
-        {activeScreen === "farmer-offers" ? <IncomingBidsScreen /> : null}
+        {activeScreen === "sales" ? (
+          <OrdersScreen perspective="farmer" />
+        ) : null}
       </View>
 
-      {!(activeScreen === "home" && selectedCategory) ? (
+      {!(activeScreen === "home" && showResults) ? (
         <BottomNavBar
           farmerEnabled={user.farmer_enabled}
           activeTab={activeScreen}
           onSelectTab={handleSelectTab}
+          sparkleTabs={sparkleTabs}
         />
       ) : null}
     </View>

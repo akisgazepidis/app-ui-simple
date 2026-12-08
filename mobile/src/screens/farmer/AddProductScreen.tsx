@@ -1,20 +1,26 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { Text, TextInput } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "../../api/client";
 import {
   EARTH_CATEGORIES,
   type EarthCategory,
 } from "../../data/earthProductCategories";
-import { getProductsByCategory } from "../../data/earthProducts";
+import {
+  EARTH_PRODUCTS,
+  getCategoryForProduct,
+  getProductsByCategory,
+} from "../../data/earthProducts";
+import { matchesSearch } from "../../utils/searchText";
+import { KEYBOARD_SCROLL_PROPS, revealViewInScroll } from "../../utils/keyboard";
+import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Farm } from "../../types";
 import { getProductVarieties } from "../../data/earthProductVarieties";
@@ -53,14 +59,23 @@ export default function AddProductScreen({
   const [submitting, setSubmitting] = useState(false);
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+  const [productQuery, setProductQuery] = useState("");
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollYRef = useRef(0);
+  const productCardRef = useRef<React.ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     setSelectedFarmId(initialFarmId);
   }, [initialFarmId]);
 
   const availableProducts = useMemo(
-    () => (selectedCategory ? getProductsByCategory(selectedCategory) : []),
+    () =>
+      selectedCategory ? getProductsByCategory(selectedCategory) : EARTH_PRODUCTS,
     [selectedCategory]
+  );
+  const filteredProducts = useMemo(
+    () => availableProducts.filter((product) => matchesSearch(productQuery, [product])),
+    [availableProducts, productQuery]
   );
   const [selectedVariety, setSelectedVariety] = useState<string | null>(null);
   const [varietyDropdownOpen, setVarietyDropdownOpen] = useState(false);
@@ -77,6 +92,7 @@ export default function AddProductScreen({
     setVarietyDropdownOpen(false);
     setCategoryDropdownOpen(false);
     setProductDropdownOpen(false);
+    setProductQuery("");
   };
 
   const handleSave = async () => {
@@ -124,21 +140,15 @@ export default function AddProductScreen({
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.container}
       contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+      {...KEYBOARD_SCROLL_PROPS}
+      onScroll={(event) => {
+        scrollYRef.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={32}
     >
-      <View style={styles.topBar}>
-        <Pressable
-          style={styles.backBtn}
-          onPress={() => onBack(selectedFarmId)}
-        >
-          <Text style={styles.backText}>{t("back")}</Text>
-        </Pressable>
-        <Text style={styles.title}>{t("addProductTitle")}</Text>
-        <View style={styles.topBarSpacer} />
-      </View>
-
       <View style={styles.card}>
         <Text style={styles.label}>{t("farm")}</Text>
         <ScrollView
@@ -178,7 +188,7 @@ export default function AddProductScreen({
         >
           <Text style={styles.dropdownText}>
             {selectedCategory
-              ? t(CATEGORY_TRANSLATION_KEYS[selectedCategory])
+              ? `${getCategoryEmoji(selectedCategory)} ${t(CATEGORY_TRANSLATION_KEYS[selectedCategory])}`
               : t("productCategory")}
           </Text>
           <Ionicons
@@ -212,7 +222,7 @@ export default function AddProductScreen({
                       active && styles.dropdownOptionTextActive,
                     ]}
                   >
-                    {t(CATEGORY_TRANSLATION_KEYS[category])}
+                    {getCategoryEmoji(category)} {t(CATEGORY_TRANSLATION_KEYS[category])}
                   </Text>
                 </Pressable>
               );
@@ -221,21 +231,24 @@ export default function AddProductScreen({
         )}
       </View>
 
-      <View style={styles.card}>
+      <View style={styles.card} ref={productCardRef}>
         <Text style={styles.label}>{t("productLabel")}</Text>
 
-        {!selectedCategory ? (
-          <Text style={styles.hintText}>{t("chooseCategoryHint")}</Text>
-        ) : (
-          <>
+        <>
             <Pressable
               style={styles.dropdown}
-              onPress={() => setProductDropdownOpen((open) => !open)}
+              onPress={() => {
+                setProductDropdownOpen((open) => !open);
+                setCategoryDropdownOpen(false);
+                setProductQuery("");
+              }}
               accessibilityRole="button"
               accessibilityState={{ expanded: productDropdownOpen }}
             >
               <Text style={styles.dropdownText}>
-                {selectedProduct || t("availableProducts")}
+                {selectedProduct
+                  ? `${getProductEmoji(selectedProduct)} ${selectedProduct}`
+                  : t("availableProducts")}
               </Text>
               <Ionicons
                 name={productDropdownOpen ? "chevron-up" : "chevron-down"}
@@ -245,12 +258,45 @@ export default function AddProductScreen({
             </Pressable>
 
             {productDropdownOpen && (
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={18} color="#6b7280" />
+                <TextInput
+                  style={styles.searchInput}
+                  value={productQuery}
+                  onChangeText={setProductQuery}
+                  placeholder={t("searchProductPlaceholder")}
+                  placeholderTextColor="#9ca3af"
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  returnKeyType="search"
+                  onFocus={() =>
+                    revealViewInScroll(
+                      scrollRef.current,
+                      scrollYRef.current,
+                      productCardRef.current
+                    )
+                  }
+                />
+                {productQuery ? (
+                  <Pressable onPress={() => setProductQuery("")} hitSlop={8}>
+                    <Ionicons name="close-circle" size={18} color="#9ca3af" />
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
+
+            {productDropdownOpen && (
               <ScrollView
                 style={styles.dropdownOptions}
                 nestedScrollEnabled
                 keyboardShouldPersistTaps="handled"
               >
-                {availableProducts.map((product) => {
+                {filteredProducts.length === 0 ? (
+                  <Text style={[styles.hintText, styles.noResults]}>
+                    {t("noProductsFound")}
+                  </Text>
+                ) : null}
+                {filteredProducts.map((product) => {
                   const active = selectedProduct === product;
 
                   return (
@@ -261,7 +307,11 @@ export default function AddProductScreen({
                         active && styles.dropdownOptionActive,
                       ]}
                       onPress={() => {
+                        if (!selectedCategory) {
+                          setSelectedCategory(getCategoryForProduct(product) ?? null);
+                        }
                         setSelectedProduct(product);
+                        setProductQuery("");
                         setSelectedVariety(null);
                         setVarietyDropdownOpen(false);
                         setProductDropdownOpen(false);
@@ -273,15 +323,14 @@ export default function AddProductScreen({
                           active && styles.dropdownOptionTextActive,
                         ]}
                       >
-                        {product}
+                        {getProductEmoji(product)} {product}
                       </Text>
                     </Pressable>
                   );
                 })}
               </ScrollView>
             )}
-          </>
-        )}
+        </>
       </View>
 
       {selectedProduct ? (
@@ -426,6 +475,27 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: uiTheme.colors.muted,
   },
+  noResults: {
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  searchBox: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.surface,
+    paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: uiTheme.colors.text,
+    paddingVertical: 10,
+  },
   pillsRow: {
     gap: 8,
     paddingVertical: 2,
@@ -434,21 +504,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: uiTheme.radius.pill,
-    backgroundColor: uiTheme.colors.surface,
-    borderWidth: 1,
-    borderColor: uiTheme.colors.outline,
+    backgroundColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: "transparent",
   },
   pillActive: {
-    backgroundColor: uiTheme.colors.primarySoft,
-    borderColor: uiTheme.colors.primarySoft,
+    backgroundColor: uiTheme.colors.surface,
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
   pillText: {
     fontSize: 13,
-    fontWeight: "600",
-    color: uiTheme.colors.text,
+    fontWeight: "500",
+    color: uiTheme.colors.muted,
   },
   pillTextActive: {
     color: uiTheme.colors.primary,
+    fontWeight: "700",
   },
   dropdown: {
     minHeight: 44,

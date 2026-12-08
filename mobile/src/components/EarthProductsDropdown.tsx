@@ -3,10 +3,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { Text, TextInput } from "./FixedText";
 import { EARTH_PRODUCTS } from "../data/earthProducts";
 import { getProductEmoji } from "../data/earthProductIcons";
 

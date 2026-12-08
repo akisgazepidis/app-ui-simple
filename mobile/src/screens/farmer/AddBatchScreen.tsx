@@ -1,41 +1,84 @@
 import React, { useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { formatDate, parseDisplayDate, sanitizeDateInput } from "../../utils/date";
+import { sanitizeDecimalInput } from "../../utils/decimalInput";
+import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
-import { Product } from "../../types";
+import type { Batch, Product } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
+import { useHeaderHeight } from "@react-navigation/elements";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface AddBatchScreenProps {
   farmId: number;
-  product: Product;
+  /** Required when creating a new harvest. */
+  product?: Product;
+  /** When given, the screen edits this harvest instead of creating one. */
+  batch?: Batch;
   onSuccess?: (farmId: number) => void;
 }
 
 type PackagingType = "CARTON" | "CRATE" | "SACK";
 
+const PACKAGING_VALUES: PackagingType[] = ["CARTON", "CRATE", "SACK"];
+
+function toPackagingType(value?: string | null): PackagingType {
+  return PACKAGING_VALUES.includes(value as PackagingType)
+    ? (value as PackagingType)
+    : "CRATE";
+}
+
+// The backend sends Decimal fields as strings, so normalise them for inputs.
+function toInputValue(value: number | string | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  const num = Number(value);
+  return Number.isFinite(num) ? String(num) : "";
+}
+
 export default function AddBatchScreen({
   farmId,
   product,
+  batch,
   onSuccess,
 }: AddBatchScreenProps) {
   const { t } = useLanguage();
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const isEditMode = !!batch;
+  const today = new Date();
+  const todayText = `${today.getDate()}-${today.getMonth() + 1}-${today.getFullYear()}`;
 
-  const [totalQuantityKg, setTotalQuantityKg] = useState("");
-  const [minOrderKg, setMinOrderKg] = useState("");
-  const [startingPricePerKg, setStartingPricePerKg] = useState("");
-  const [harvestDate, setHarvestDate] = useState(todayIso);
-  const [packagingType, setPackagingType] =
-    useState<PackagingType>("CRATE");
+  const soldQuantityKg = batch
+    ? Number(batch.total_quantity_kg) - Number(batch.remaining_quantity_kg)
+    : 0;
+
+  const [totalQuantityKg, setTotalQuantityKg] = useState(
+    toInputValue(batch?.total_quantity_kg)
+  );
+  const [minOrderKg, setMinOrderKg] = useState(
+    toInputValue(batch?.min_order_kg)
+  );
+  const [startingPricePerKg, setStartingPricePerKg] = useState(
+    toInputValue(batch?.starting_price_per_kg)
+  );
+  const [harvestDate, setHarvestDate] = useState(
+    batch?.harvest_date ? formatDate(batch.harvest_date) : todayText
+  );
+  const [packagingType, setPackagingType] = useState<PackagingType>(
+    toPackagingType(batch?.packaging_type)
+  );
   const [submitting, setSubmitting] = useState(false);
+
+  const productName = batch?.product_name ?? product?.name ?? "";
 
   const packagingOptions: {
     label: string;
@@ -52,10 +95,18 @@ export default function AddBatchScreen({
       minOrderKg.trim() || totalQuantityKg.trim()
     );
     const price = Number(startingPricePerKg.trim());
-    const date = harvestDate.trim();
+    const date = parseDisplayDate(harvestDate);
 
     if (!quantity || quantity <= 0) {
       Alert.alert(t("error"), t("invalidQuantity"));
+      return;
+    }
+
+    if (isEditMode && quantity < soldQuantityKg) {
+      Alert.alert(
+        t("error"),
+        `${t("quantityBelowSold")} ${soldQuantityKg} kg.`
+      );
       return;
     }
 
@@ -73,7 +124,7 @@ export default function AddBatchScreen({
       return;
     }
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!date) {
       Alert.alert(t("error"), t("invalidDateFormat"));
       return;
     }
@@ -81,59 +132,94 @@ export default function AddBatchScreen({
     setSubmitting(true);
 
     try {
-      await api.createBatch({
-        farm_id: farmId,
-        product_id: product.id,
-        product_name: product.name,
-        variety: product.variety ?? null,
-        quality_grade: "GRADE_A",
-        packaging_type: packagingType,
-        total_quantity_kg: quantity,
-        min_order_kg: minimumQuantity,
-        starting_price_per_kg: price,
-        harvest_date: date,
-      });
+      if (batch) {
+        await api.updateBatch(batch.id, {
+          packaging_type: packagingType,
+          total_quantity_kg: quantity,
+          min_order_kg: minimumQuantity,
+          starting_price_per_kg: price,
+          harvest_date: date,
+        });
+      } else {
+        if (!product) {
+          throw new Error(t("harvestSaveFailed"));
+        }
 
-      Alert.alert(t("success"), t("harvestSaved"), [
-        {
-          text: t("ok"),
-          onPress: () => onSuccess?.(farmId),
-        },
-      ]);
-    } catch (err: any) {
+        await api.createBatch({
+          farm_id: farmId,
+          product_id: product.id,
+          product_name: product.name,
+          variety: product.variety ?? null,
+          quality_grade: "GRADE_A",
+          packaging_type: packagingType,
+          total_quantity_kg: quantity,
+          min_order_kg: minimumQuantity,
+          starting_price_per_kg: price,
+          harvest_date: date,
+        });
+      }
+
       Alert.alert(
-        t("error"),
-        err?.message || t("harvestSaveFailed")
+        t("success"),
+        t(isEditMode ? "harvestUpdated" : "harvestSaved"),
+        [
+          {
+            text: t("ok"),
+            onPress: () => onSuccess?.(farmId),
+          },
+        ]
       );
+    } catch (err: any) {
+      Alert.alert(t("error"), err?.message || t("harvestSaveFailed"));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
+    // The save button lives in a footer that rides on top of the keyboard,
+    // so it is always reachable while typing.
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={headerHeight}
+    >
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
     >
       <View style={styles.card}>
-        <Text style={styles.productTitle}>{product.name}</Text>
-        <Text style={styles.subtitle}>{t("newHarvestTitle")}</Text>
+        <Text style={styles.productTitle}>
+          {productName}
+          {batch?.variety ? ` • ${batch.variety}` : ""}
+        </Text>
+        <Text style={styles.subtitle}>
+          {t(isEditMode ? "editHarvestTitle" : "newHarvestTitle")}
+        </Text>
 
         <Text style={styles.label}>{t("quantityKg")}</Text>
         <TextInput
           style={styles.input}
           placeholder={t("exampleQuantity")}
           value={totalQuantityKg}
-          onChangeText={setTotalQuantityKg}
+          onChangeText={(text) => setTotalQuantityKg(sanitizeDecimalInput(text))}
           keyboardType="decimal-pad"
         />
+        {isEditMode && soldQuantityKg > 0 ? (
+          <Text style={styles.hint}>
+            {t("alreadySold")}: {soldQuantityKg} kg
+          </Text>
+        ) : null}
 
         <Text style={styles.label}>{t("harvestDateLabel")}</Text>
         <TextInput
           style={styles.input}
-          placeholder="2026-12-01"
+          placeholder="8-12-2026"
           value={harvestDate}
-          onChangeText={setHarvestDate}
+          onChangeText={(text) => setHarvestDate(sanitizeDateInput(text))}
+          keyboardType="numbers-and-punctuation"
           autoCapitalize="none"
         />
 
@@ -142,7 +228,7 @@ export default function AddBatchScreen({
           style={styles.input}
           placeholder="2.40"
           value={startingPricePerKg}
-          onChangeText={setStartingPricePerKg}
+          onChangeText={(text) => setStartingPricePerKg(sanitizeDecimalInput(text))}
           keyboardType="decimal-pad"
         />
 
@@ -151,9 +237,9 @@ export default function AddBatchScreen({
           style={styles.input}
           placeholder="20"
           value={minOrderKg}
-          onChangeText={setMinOrderKg}
+          onChangeText={(text) => setMinOrderKg(sanitizeDecimalInput(text))}
           keyboardType="decimal-pad"
-        /><Text style={styles.label}>{t("varietyOptional")}</Text>
+        />
 
         <Text style={styles.label}>{t("packaging")}</Text>
         <View style={styles.pillsRow}>
@@ -179,20 +265,23 @@ export default function AddBatchScreen({
           })}
         </View>
 
+      </View>
+    </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Pressable
-          style={[
-            styles.submitBtn,
-            submitting && styles.btnDisabled,
-          ]}
+          style={[styles.submitBtn, submitting && styles.btnDisabled]}
           onPress={handleSubmit}
           disabled={submitting}
         >
           <Text style={styles.submitText}>
-            {submitting ? t("saving") : t("saveHarvest")}
+            {submitting
+              ? t("saving")
+              : t(isEditMode ? "saveChanges" : "saveHarvest")}
           </Text>
         </Pressable>
       </View>
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -224,6 +313,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: uiTheme.colors.text,
+  },
+  hint: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
+    marginTop: -4,
   },
   input: {
     borderWidth: 1,
@@ -260,8 +354,14 @@ const styles = StyleSheet.create({
   pillTextActive: {
     color: uiTheme.colors.primary,
   },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    backgroundColor: uiTheme.colors.background,
+    borderTopWidth: 1,
+    borderTopColor: uiTheme.colors.outline,
+  },
   submitBtn: {
-    marginTop: 8,
     backgroundColor: uiTheme.colors.primary,
     paddingVertical: 13,
     borderRadius: uiTheme.radius.control,
@@ -274,49 +374,5 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.6,
-  },
-  varietyTrigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: uiTheme.colors.outline,
-    borderRadius: uiTheme.radius.control,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    backgroundColor: uiTheme.colors.surface,
-  },
-  varietyTriggerText: {
-    fontSize: 14,
-    color: uiTheme.colors.text,
-  },
-  varietyArrow: {
-    fontSize: 11,
-    color: uiTheme.colors.muted,
-  },
-  varietyMenu: {
-    borderWidth: 1,
-    borderColor: uiTheme.colors.outline,
-    borderRadius: uiTheme.radius.control,
-    backgroundColor: uiTheme.colors.surface,
-    overflow: "hidden",
-  },
-  varietyList: {
-    maxHeight: 180,
-  },
-  varietyOption: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  varietyOptionSelected: {
-    backgroundColor: uiTheme.colors.primarySoft,
-  },
-  varietyOptionText: {
-    fontSize: 14,
-    color: uiTheme.colors.text,
-  },
-  varietyOptionTextSelected: {
-    color: uiTheme.colors.primary,
-    fontWeight: "700",
   },
 });

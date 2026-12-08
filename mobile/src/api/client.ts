@@ -1,5 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { Batch, BidCreate, BuyerBid, IncomingBid } from "../types";
+import type {
+  Batch,
+  BuyerOrder,
+  FarmerSale,
+  Order,
+  Product,
+} from "../types";
 import { File as ExpoFile } from "expo-file-system";
 
 const TOKEN_KEY = "auth_token";
@@ -88,6 +94,7 @@ export const api = {
     password: string;
     full_name: string;
     phone?: string;
+    birth_date?: string;
     business_name?: string;
     region?: string;
     avatar_url?: string;
@@ -100,30 +107,20 @@ export const api = {
     return data;
   },
 
-  getMyBids: async () => {
-    return request<BuyerBid[]>("/buyers/me/bids");
-  },
-
-  cancelBid: async (bidId: number) => {
-    return request<BuyerBid>(`/bids/${bidId}/cancel`, {
+  /** Buy directly from a harvest. The purchase is final. */
+  createOrder: async (batchId: number, payload: { quantity_kg: number }) => {
+    return request<Order>(`/batches/${batchId}/orders`, {
       method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 
-  getIncomingBids: async () => {
-    return request<IncomingBid[]>("/farmers/me/bids");
+  getMyOrders: async () => {
+    return request<BuyerOrder[]>("/buyers/me/orders");
   },
 
-  acceptBid: async (bidId: number) => {
-    return request<IncomingBid>(`/bids/${bidId}/accept`, {
-      method: "POST",
-    });
-  },
-
-  rejectBid: async (bidId: number) => {
-    return request<IncomingBid>(`/bids/${bidId}/reject`, {
-      method: "POST",
-    });
+  getMySales: async () => {
+    return request<FarmerSale[]>("/farmers/me/sales");
   },
 
   getMe() {
@@ -202,6 +199,17 @@ export const api = {
     });
   },
 
+  updateFarmProduct: async (
+    farmId: number,
+    productId: number,
+    payload: { variety?: string | null; description?: string | null }
+  ) => {
+    return request<Product>(`/farms/${farmId}/products/${productId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
   async deleteFarmProduct(farmId: number, productId: number) {
       const token = await getToken();
       const headers: Record<string, string> = {};
@@ -265,13 +273,6 @@ export const api = {
     return request<Batch>(`/batches/${batchId}`);
   },
 
-  createBid: async (batchId: number, payload: BidCreate) => {
-    return request(`/batches/${batchId}/bids`, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-  },
-
   createBatch: async (payload: {
     farm_id: number;
     product_id?: number | null;
@@ -289,6 +290,12 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+
+  updateBatch: async (batchId: number, payload: Partial<{
+    variety: string | null; quality_grade: "GRADE_A" | "GRADE_B";
+    packaging_type: "CARTON" | "CRATE" | "SACK"; total_quantity_kg: number;
+    min_order_kg: number; starting_price_per_kg: number; harvest_date: string;
+  }>) => request<Batch>(`/batches/${batchId}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   async deleteBatch(batchId: number) {
   const token = await getToken();

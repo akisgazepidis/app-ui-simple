@@ -2,13 +2,17 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
+  useWindowDimensions,
 } from "react-native";
+import { formatDate } from "../../utils/date";
+import { Text } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
+import { HeaderBackButton } from "@react-navigation/elements";
 import { api } from "../../api/client";
 import { EARTH_CATEGORIES, type EarthCategory } from "../../data/earthProductCategories";
 import {
@@ -17,9 +21,10 @@ import {
 } from "../../data/earthProducts";
 import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
-import type { Batch } from "../../types";
+import type { Batch, CatalogSearchItem } from "../../types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { uiTheme } from "../../theme/uiTheme";
+import { matchesSearch, normalizeSearchText } from "../../utils/searchText";
 
 const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
   "Φρούτα": "categoryFruits",
@@ -32,50 +37,84 @@ const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
   "Μανιτάρια": "categoryMushrooms",
 };
 
-function shuffleBatches(items: Batch[]): Batch[] {
-  const shuffled = [...items];
+function getInitials(name: string, fallback: string): string {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
 
-  for (let i = shuffled.length - 1; i > 0; i -= 1) {
-    const randomIndex = Math.floor(Math.random() * (i + 1));
-    const current = shuffled[i]!;
-    shuffled[i] = shuffled[randomIndex]!;
-    shuffled[randomIndex] = current;
-  }
-
-  return shuffled;
+  return initials || fallback;
 }
 
+const sameProduct = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+interface FarmerResult {
+  farmerId: number;
+  farmId: number;
+  name: string;
+  coverUrl?: string | null;
+  region: string;
+  products: string[];
+}
+
+const GRID_GAP = 10;
+const SCREEN_PADDING = 16;
+
 interface CategoryHarvestsScreenProps {
-  initialCategory: EarthCategory;
+  /** Category opened from the home carousel. Null when opened from search. */
+  initialCategory: EarthCategory | null;
+  /**
+   * Text typed in the home search bar. When set, the screen lists the
+   * farmers that match it instead of harvests.
+   */
+  searchQuery?: string;
   onBack: () => void;
   onOpenSettings: () => void;
   onSelectBatch: (batchId: number) => void;
+  onSelectFarmer?: (farmerId: number, farmId?: number | null) => void;
 }
 
 export default function CategoryHarvestsScreen({
   initialCategory,
+  searchQuery,
   onBack,
   onOpenSettings,
   onSelectBatch,
+  onSelectFarmer,
 }: CategoryHarvestsScreenProps) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const [category, setCategory] = useState(initialCategory);
+  const { width: windowWidth } = useWindowDimensions();
+  const gridCardWidth = (windowWidth - SCREEN_PADDING * 2 - GRID_GAP) / 2;
+
+  const [category, setCategory] = useState<EarthCategory | null>(
+    initialCategory
+  );
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
+  // The typed search text filters the results until the user picks a
+  // category or product here; from then on those pills drive the results.
+  const [textQuery, setTextQuery] = useState(searchQuery?.trim() ?? "");
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [catalogItems, setCatalogItems] = useState<CatalogSearchItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
 
-    const loadBatches = async () => {
+    const load = async () => {
       try {
-        const results = await api.getBatches();
-
+        // Filter on the device so Greek accents and case don't matter.
+        const [results, allBatches] = await Promise.all([
+          api.searchCatalog({}),
+          api.getBatches(),
+        ]);
         if (!cancelled) {
-          setBatches(
-            shuffleBatches(results.filter((batch) => batch.status === "OPEN"))
-          );
+          setCatalogItems(results);
+          setBatches(allBatches.filter((batch) => batch.status === "OPEN"));
         }
       } catch (error) {
         if (!cancelled) {
@@ -89,53 +128,148 @@ export default function CategoryHarvestsScreen({
       }
     };
 
-    void loadBatches();
+    void load();
 
     return () => {
       cancelled = true;
     };
   }, [t]);
 
-  const products = useMemo(() => getProductsByCategory(category), [category]);
+  // --- Search mode: catalog entries that match the typed text -------------
+  const matchingItems = useMemo(() => {
+    if (!textQuery) return catalogItems;
 
-  const visibleBatches = useMemo(
-    () =>
-      batches.filter((batch) => {
-        if (getCategoryForProduct(batch.product_name) !== category) {
-          return false;
+    return catalogItems.filter((item) => {
+      const itemCategory = getCategoryForProduct(item.product_name);
+
+      return matchesSearch(textQuery, [
+        item.farmer_name,
+        item.farm_name,
+        item.region,
+        item.municipality,
+        item.product_name,
+        itemCategory,
+        itemCategory ? t(CATEGORY_TRANSLATION_KEYS[itemCategory]) : null,
+      ]);
+    });
+  }, [catalogItems, textQuery, t]);
+
+  const products = useMemo(() => {
+    if (!textQuery) {
+      return category ? getProductsByCategory(category) : [];
+    }
+
+    // In search mode, offer only the products the results actually have.
+    const seen = new Map<string, string>();
+    for (const item of matchingItems) {
+      if (category && getCategoryForProduct(item.product_name) !== category) {
+        continue;
+      }
+      const key = normalizeSearchText(item.product_name);
+      if (!seen.has(key)) seen.set(key, item.product_name);
+    }
+    return [...seen.values()];
+  }, [textQuery, category, matchingItems]);
+
+  const farmers = useMemo<FarmerResult[]>(() => {
+    const byFarmer = new Map<number, FarmerResult>();
+
+    for (const item of matchingItems) {
+      if (category && getCategoryForProduct(item.product_name) !== category) {
+        continue;
+      }
+      if (selectedProduct && !sameProduct(item.product_name, selectedProduct)) {
+        continue;
+      }
+
+      const existing = byFarmer.get(item.farmer_id);
+      if (existing) {
+        if (!existing.products.some((p) => sameProduct(p, item.product_name))) {
+          existing.products.push(item.product_name);
         }
+      } else {
+        byFarmer.set(item.farmer_id, {
+          farmerId: item.farmer_id,
+          farmId: item.farm_id,
+          name: item.farmer_name,
+          coverUrl: item.farmer_cover_url,
+          region: item.region,
+          products: [item.product_name],
+        });
+      }
+    }
 
-        return (
-          !selectedProduct ||
-          batch.product_name.trim().toLowerCase() ===
-            selectedProduct.trim().toLowerCase()
-        );
-      }),
-    [batches, category, selectedProduct]
-  );
+    return [...byFarmer.values()];
+  }, [matchingItems, category, selectedProduct]);
+
+  // --- Search mode: harvests related to the typed text --------------------
+  const farmInfoById = useMemo(() => {
+    const map = new Map<number, CatalogSearchItem>();
+    for (const item of catalogItems) {
+      if (!map.has(item.farm_id)) map.set(item.farm_id, item);
+    }
+    return map;
+  }, [catalogItems]);
+
+  const searchBatches = useMemo(() => {
+    return batches.filter((batch) => {
+      const batchCategory = getCategoryForProduct(batch.product_name);
+      if (category && batchCategory !== category) return false;
+      if (selectedProduct && !sameProduct(batch.product_name, selectedProduct)) {
+        return false;
+      }
+
+      if (!textQuery) return true;
+
+      const farm = farmInfoById.get(batch.farm_id);
+      return matchesSearch(textQuery, [
+        batch.product_name,
+        batch.variety,
+        farm?.farm_name,
+        farm?.farmer_name,
+        farm?.region,
+        farm?.municipality,
+        batchCategory,
+        batchCategory ? t(CATEGORY_TRANSLATION_KEYS[batchCategory]) : null,
+      ]);
+    });
+  }, [batches, category, selectedProduct, farmInfoById, textQuery, t]);
 
   const handleSelectCategory = (nextCategory: EarthCategory) => {
-    setCategory(nextCategory);
+    setTextQuery("");
+    // A second tap on the selected category clears the filter.
+    setCategory((current) => (current === nextCategory ? null : nextCategory));
     setSelectedProduct(null);
   };
 
   const handleSelectProduct = (product: string) => {
+    setTextQuery("");
+    // Keep the product's category selected so its pill stays on screen.
+    setCategory((current) => current ?? getCategoryForProduct(product) ?? null);
     setSelectedProduct((current) => (current === product ? null : product));
   };
+
+  const title = textQuery
+    ? `“${textQuery}”`
+    : selectedProduct
+      ? selectedProduct
+      : category
+        ? t(CATEGORY_TRANSLATION_KEYS[category])
+        : "";
 
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable
-          style={styles.headerButton}
-          onPress={onBack}
-          accessibilityRole="button"
-        >
-          <Ionicons name="arrow-back" size={22} color="#111827" />
-        </Pressable>
+        <View style={styles.headerSide}>
+          <HeaderBackButton
+            tintColor={uiTheme.colors.primary}
+            displayMode="minimal"
+            onPress={onBack}
+          />
+        </View>
 
         <Text style={styles.headerTitle} numberOfLines={1}>
-          {t(CATEGORY_TRANSLATION_KEYS[category])}
+          {title}
         </Text>
 
         <Pressable
@@ -181,76 +315,138 @@ export default function CategoryHarvestsScreen({
           })}
         </ScrollView>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.horizontalRow}
-        >
-          {products.map((product) => {
-            const active = selectedProduct === product;
+        {products.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.horizontalRow}
+          >
+            {products.map((product) => {
+              const active = selectedProduct === product;
 
-            return (
-              <Pressable
-                key={product}
-                style={[styles.productCard, active && styles.activeCard]}
-                onPress={() => handleSelectProduct(product)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={styles.productIcon}>
-                  {getProductEmoji(product)}
-                </Text>
-                <Text
-                  style={[styles.productText, active && styles.activeText]}
-                  numberOfLines={2}
+              return (
+                <Pressable
+                  key={product}
+                  style={[styles.productCard, active && styles.activeCard]}
+                  onPress={() => handleSelectProduct(product)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                 >
-                  {product}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <Text style={styles.sectionTitle}>{t("harvests")}</Text>
+                  <Text style={styles.productIcon}>
+                    {getProductEmoji(product)}
+                  </Text>
+                  <Text
+                    style={[styles.productText, active && styles.activeText]}
+                    numberOfLines={2}
+                  >
+                    {product}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
         {loading ? (
           <ActivityIndicator size="large" color="#15803d" />
-        ) : visibleBatches.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>{t("noHarvests")}</Text>
-          </View>
         ) : (
-          visibleBatches.map((batch) => (
-            <Pressable
-              key={batch.id}
-              style={styles.batchCard}
-              onPress={() => onSelectBatch(batch.id)}
-            >
-              <View style={styles.batchIconBox}>
-                <Text style={styles.batchIcon}>
-                  {getProductEmoji(batch.product_name)}
-                </Text>
+          <>
+            <Text style={styles.sectionTitle}>{t("producers")}</Text>
+
+            {farmers.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyText}>{t("noFarmersFound")}</Text>
               </View>
+            ) : (
+              <View style={styles.grid}>
+                {farmers.map((farmer) => (
+                  <Pressable
+                    key={farmer.farmerId}
+                    style={[styles.gridCard, { width: gridCardWidth }]}
+                    onPress={() => onSelectFarmer?.(farmer.farmerId, farmer.farmId)}
+                    accessibilityRole="button"
+                  >
+                    {farmer.coverUrl ? (
+                      <Image
+                        source={{ uri: farmer.coverUrl }}
+                        style={styles.gridCover}
+                      />
+                    ) : (
+                      <View style={[styles.gridCover, styles.gridCoverFallback]}>
+                        <Text style={styles.farmerInitials}>
+                          {getInitials(farmer.name, t("farmerInitials"))}
+                        </Text>
+                      </View>
+                    )}
 
-              <View style={styles.batchInfo}>
-                <Text style={styles.batchName} numberOfLines={1}>
-                  {batch.product_name}
-                  {batch.variety ? ` · ${batch.variety}` : ""}
-                </Text>
-
-                <Text style={styles.batchPrice}>
-                  {t("priceFrom")}{" "}
-                  {Number(batch.starting_price_per_kg ?? 0).toFixed(2)} €/kg
-                </Text>
-
-                <Text style={styles.batchMeta}>
-                  {t("available")}:{" "}
-                  {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
-                  {batch.harvest_date ? ` · ${batch.harvest_date}` : ""}
-                </Text>
+                    <View style={styles.gridInfo}>
+                      <Text style={styles.gridTitle} numberOfLines={1}>
+                        {farmer.name}
+                      </Text>
+                      <Text style={styles.gridMeta} numberOfLines={1}>
+                        {farmer.region}
+                      </Text>
+                      <Text style={styles.gridProducts} numberOfLines={1}>
+                        {farmer.products
+                          .map((product) => getProductEmoji(product))
+                          .join(" ")}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
               </View>
-            </Pressable>
-          ))
+            )}
+
+            <Text style={[styles.sectionTitle, styles.sectionSpaced]}>
+              {t("harvests")}
+            </Text>
+
+            {searchBatches.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyText}>{t("noHarvests")}</Text>
+              </View>
+            ) : (
+              <View style={styles.grid}>
+                {searchBatches.map((batch) => (
+                  <Pressable
+                    key={batch.id}
+                    style={[styles.gridCard, { width: gridCardWidth }]}
+                    onPress={() => onSelectBatch(batch.id)}
+                    accessibilityRole="button"
+                  >
+                    <View style={[styles.gridCover, styles.gridCoverFallback]}>
+                      <Text style={styles.gridBatchIcon}>
+                        {getProductEmoji(batch.product_name)}
+                      </Text>
+                      <Text style={styles.gridFarmBadge} numberOfLines={1}>
+                        {farmInfoById.get(batch.farm_id)?.farm_name ??
+                          `${t("farm")} #${batch.farm_id}`}
+                      </Text>
+                    </View>
+
+                    <View style={styles.gridInfo}>
+                      <Text style={styles.gridTitle} numberOfLines={1}>
+                        {batch.product_name}
+                      </Text>
+                      <Text style={styles.batchPrice} numberOfLines={1}>
+                        {t("priceFrom")}{" "}
+                        {Number(batch.starting_price_per_kg ?? 0).toFixed(2)} €/kg
+                      </Text>
+                      <Text style={styles.gridMeta} numberOfLines={1}>
+                        {batch.variety || "\u00A0"}
+                      </Text>
+                      <Text style={styles.gridMeta} numberOfLines={1}>
+                        {formatDate(batch.harvest_date) || "\u00A0"}
+                      </Text>
+                      <Text style={styles.gridMeta} numberOfLines={1}>
+                        {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
     </View>
@@ -278,6 +474,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  headerSide: {
+    minWidth: 40,
+    marginLeft: -8,
+    alignItems: "flex-start",
+    justifyContent: "center",
+  },
   headerTitle: {
     flex: 1,
     textAlign: "center",
@@ -294,8 +496,8 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   categoryCard: {
-    width: 82,
-    height: 108,
+    width: 98,
+    height: 138,
     padding: 6,
     borderRadius: uiTheme.radius.card,
     backgroundColor: "transparent",
@@ -304,17 +506,17 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   categoryIcon: {
-    fontSize: 23,
+    fontSize: 42,
   },
   categoryText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "600",
     color: uiTheme.colors.text,
     textAlign: "center",
   },
   productCard: {
-    width: 82,
-    height: 75,
+    width: 98,
+    height: 114,
     padding: 6,
     borderRadius: uiTheme.radius.card,
     backgroundColor: "transparent",
@@ -323,10 +525,10 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   productIcon: {
-    fontSize: 25,
+    fontSize: 44,
   },
   productText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "600",
     color: uiTheme.colors.text,
     textAlign: "center",
@@ -360,15 +562,25 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   batchIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   batchIcon: {
-    fontSize: 25,
+    fontSize: 42,
+  },
+  farmerAvatar: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+  },
+  farmerInitials: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: uiTheme.colors.primary,
   },
   batchInfo: {
     flex: 1,
@@ -387,5 +599,66 @@ const styles = StyleSheet.create({
   batchMeta: {
     color: uiTheme.colors.muted,
     fontSize: 12,
+  },
+  sectionSpaced: {
+    marginTop: 10,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: GRID_GAP,
+  },
+  gridCard: {
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: uiTheme.colors.surface,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+  },
+  gridCover: {
+    width: "100%",
+    height: 130,
+  },
+  gridCoverFallback: {
+    backgroundColor: uiTheme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  gridBatchIcon: {
+    marginTop: 18,
+    fontSize: 56,
+    lineHeight: 66,
+  },
+  gridFarmBadge: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    maxWidth: "80%",
+    overflow: "hidden",
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#15803d",
+    backgroundColor: "#dcfce7",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  gridInfo: {
+    gap: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  gridTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  gridMeta: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
+  },
+  gridProducts: {
+    fontSize: 14,
+    marginTop: 2,
   },
 });

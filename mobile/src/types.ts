@@ -5,6 +5,7 @@ export interface User {
   email: string;
   full_name: string;
   phone?: string | null;
+  birth_date?: string | null;
   role: UserRole;
   farmer_enabled: boolean;
   business_name?: string | null;
@@ -50,6 +51,7 @@ export interface CatalogSearchItem {
   farmer_id: number;
   farmer_name: string;
   farmer_avatar_url?: string | null;
+  farmer_cover_url?: string | null;
   farm_id: number;
   farm_name: string;
   region: string;
@@ -77,6 +79,52 @@ export interface Batch {
 export interface BidCreate {
   quantity_kg: number;
   // offered_price_per_kg: number;
+}
+
+export type OrderStatus =
+  | "ESCROW_LOCKED"
+  | "IN_TRANSIT"
+  | "DELIVERED"
+  | "DISPUTED"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export type ShipmentStatus =
+  | "PENDING_DROPOFF"
+  | "DROPPED_OFF"
+  | "OUT_FOR_DELIVERY"
+  | "DELIVERED"
+  | "ACCEPTED"
+  | "REJECTED"
+  | "OUTBID"
+  | "CANCELLED";
+
+// Decimal fields arrive from the API as strings (e.g. "225.00").
+export interface Order {
+  id: number;
+  batch_id: number;
+  buyer_id: number;
+  quantity_kg: number | string;
+  unit_price_per_kg: number | string;
+  subtotal_amount: number | string;
+  shipping_amount: number | string;
+  total_amount: number | string;
+  status: OrderStatus;
+  created_at: string;
+}
+
+export interface BuyerOrder extends Order {
+  product_name: string;
+  variety?: string | null;
+  farm_id: number;
+  farm_name: string;
+  shipment_status?: ShipmentStatus | null;
+  tracking_token?: string | null;
+}
+
+export interface FarmerSale extends BuyerOrder {
+  buyer_name: string;
+  buyer_business_name?: string | null;
 }
 
 export interface BuyerBid {

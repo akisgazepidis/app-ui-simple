@@ -4,10 +4,9 @@ import {
   Alert,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { User } from "../../types";

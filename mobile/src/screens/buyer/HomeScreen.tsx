@@ -6,13 +6,14 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
+import { formatDate } from "../../utils/date";
+import { Text, TextInput } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import FruitTreeIcon from "../../components/FruitTreeIcon";
 import { api } from "../../api/client";
 import {
   EARTH_CATEGORIES,
@@ -40,6 +41,8 @@ interface BuyerCatalogScreenProps {
   onLogout: () => void | Promise<void>;
   onActivateFarmer?: () => void;
   onSelectCategory?: (category: EarthCategory) => void;
+  /** Opens the search results screen with the typed text. */
+  onSubmitSearch?: (query: string) => void;
 }
 
 const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
@@ -77,6 +80,7 @@ export default function BuyerCatalogScreen({
   onLogout,
   onActivateFarmer,
   onSelectCategory,
+  onSubmitSearch,
 }: BuyerCatalogScreenProps) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -152,6 +156,16 @@ export default function BuyerCatalogScreen({
   useEffect(() => {
     void runSearch("");
   }, [runSearch]);
+
+  const handleSubmitSearch = () => {
+    const trimmed = query.trim();
+
+    if (onSubmitSearch && trimmed) {
+      onSubmitSearch(trimmed);
+    } else {
+      void runSearch(query);
+    }
+  };
 
   const handleSelectCategoryPill = (category: EarthCategory) => {
     setSelectedCategory((current) =>
@@ -288,7 +302,9 @@ export default function BuyerCatalogScreen({
           onPress={onActivateFarmer}
           accessibilityRole="button"
         >
-          <Ionicons name="leaf-outline" size={24} color="#15803d" />
+          <View style={styles.activateFarmerIcon}>
+            <FruitTreeIcon size={34} />
+          </View>
           <View style={styles.activateFarmerText}>
             <Text style={styles.activateFarmerTitle}>
               {t("activateFarmerTitle")}
@@ -297,7 +313,7 @@ export default function BuyerCatalogScreen({
               {t("activateFarmerDescription")}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#15803d" />
+          <Ionicons name="chevron-forward" size={22} color="#ffffff" />
         </Pressable>
       )}
 
@@ -314,12 +330,16 @@ export default function BuyerCatalogScreen({
                 setSelectedCategory(null);
               }
             }}
-            onSubmitEditing={() => void runSearch(query)}
+            onSubmitEditing={handleSubmitSearch}
             returnKeyType="search"
+            keyboardType="default"
+            autoCorrect={false}
+            autoCapitalize="none"
+            clearButtonMode="while-editing"
           />
           <Pressable
             style={[styles.searchBtn, loading && styles.btnDisabled]}
-            onPress={() => void runSearch(query)}
+            onPress={handleSubmitSearch}
             disabled={loading}
           >
             {loading ? (
@@ -368,7 +388,9 @@ export default function BuyerCatalogScreen({
                     styles.productPillText,
                     active && styles.productPillTextActive,
                   ]}
-                  numberOfLines={2}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
                 >
                   {t(CATEGORY_TRANSLATION_KEYS[category])}
                 </Text>
@@ -395,10 +417,7 @@ export default function BuyerCatalogScreen({
             contentContainerStyle={styles.suggestionsRow}
           >
             {farmerSuggestions.map((suggestion) => {
-              const avatarUri =
-                (suggestion as any).farmer_avatar_url ||
-                (suggestion as any).avatar_url ||
-                null;
+              const coverUri = suggestion.farmer_cover_url || null;
               const isSaved = savedFarmerIds.has(suggestion.farmer_id);
 
               return (
@@ -416,9 +435,9 @@ export default function BuyerCatalogScreen({
                     }
                   >
                     <View style={styles.suggestionTopRow}>
-                      {avatarUri ? (
+                      {coverUri ? (
                         <Image
-                          source={{ uri: avatarUri }}
+                          source={{ uri: coverUri }}
                           style={styles.farmerAvatarSquare}
                         />
                       ) : (
@@ -437,7 +456,10 @@ export default function BuyerCatalogScreen({
                       <Text style={styles.suggestionFarmer} numberOfLines={1}>
                         {suggestion.farmer_name}
                       </Text>
-                        <Text style={styles.suggestionMeta} numberOfLines={1}>
+                        <Text
+                          style={[styles.suggestionMeta, styles.farmerRegion]}
+                          numberOfLines={1}
+                        >
                           {suggestion.region}
                         </Text>
                     </View>
@@ -481,7 +503,7 @@ export default function BuyerCatalogScreen({
               horizontal
               nestedScrollEnabled
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.suggestionsRow}
+              contentContainerStyle={styles.batchesRow}
             >
               {visibleBatches.map((batch) => (
                 <Pressable
@@ -494,18 +516,19 @@ export default function BuyerCatalogScreen({
                       <Text style={styles.batchIconText}>
                         {getProductEmoji(batch.product_name)}
                       </Text>
+                      <Text
+                        style={[styles.farmBadge, styles.batchFarmBadge]}
+                        numberOfLines={1}
+                      >
+                        {farmNameById.get(batch.farm_id) ??
+                          `${t("farm")} #${batch.farm_id}`}
+                      </Text>
                     </View>
 
                     <View style={styles.batchInfoCol}>
-                      <View style={styles.batchHeaderRow}>
-                        <Text style={styles.suggestionProduct} numberOfLines={1}>
-                          {batch.product_name}
-                        </Text>
-                        <Text style={styles.farmBadge} numberOfLines={1}>
-                          {farmNameById.get(batch.farm_id) ??
-                            `${t("farm")} #${batch.farm_id}`}
-                        </Text>
-                      </View>
+                      <Text style={styles.suggestionProduct} numberOfLines={1}>
+                        {batch.product_name}
+                      </Text>
 
                       <Text style={styles.batchPriceText} numberOfLines={1}>
                         {t("priceFrom")}{" "}
@@ -513,10 +536,15 @@ export default function BuyerCatalogScreen({
                       </Text>
 
                       <Text style={styles.suggestionMeta} numberOfLines={1}>
-                        {t("available")}:{" "}
-                        {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
-                        {batch.harvest_date ? ` • ${batch.harvest_date}` : ""}
+                        {batch.variety || "\u00A0"}
                       </Text>
+                      <Text style={styles.suggestionMeta} numberOfLines={1}>
+                        {formatDate(batch.harvest_date) || "\u00A0"}
+                      </Text>
+                      <Text style={styles.suggestionMeta} numberOfLines={1}>
+                        {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
+                      </Text>
+
                     </View>
                   </View>
                 </Pressable>
@@ -590,7 +618,7 @@ const styles = StyleSheet.create({
   },
   productPill: {
     width: 82,
-    height: 94,
+    height: 126,
     borderRadius: 16,
     backgroundColor: "transparent",
     alignItems: "center",
@@ -598,13 +626,13 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   categoryIcon: {
-    fontSize: 23,
+    fontSize: 42,
   },
   productPillActive: {
     backgroundColor: uiTheme.colors.primarySoft,
   },
   productPillText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "600",
     color: "#1f2937",
     textAlign: "center",
@@ -613,27 +641,31 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.primary,
   },
   suggestionsRow: {
-    gap: 12,
+    gap: 6,
     paddingRight: 4,
   },
   suggestionCard: {
     position: "relative",
-    width: 170,
-    height: 196,
+    width: 218,
     backgroundColor: "transparent",
     borderRadius: uiTheme.radius.card,
-    padding: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
     borderWidth: 0,
     elevation: 0,
   },
   suggestionCardContent: {
-    flex: 1,
-    justifyContent: "space-between",
+    width: 210,
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: uiTheme.colors.surface,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
   },
   favoriteButton: {
     position: "absolute",
     top: 16,
-    right: 20,
+    right: 9,
     width: 25,
     height: 25,
     borderRadius: 18,
@@ -646,10 +678,6 @@ const styles = StyleSheet.create({
   },
   suggestionTopRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-start",
-    gap: 8,
-    paddingRight: 40,
   },
   farmBadge: {
     flexShrink: 1,
@@ -662,14 +690,12 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   farmerAvatarSquare: {
-    width: 145,
-    height: 145,
-    borderRadius: 14,
+    width: "100%",
+    height: 130,
   },
   farmerAvatarFallback: {
-    width: 145,
-    height: 145,
-    borderRadius: 14,
+    width: "100%",
+    height: 130,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
@@ -680,21 +706,27 @@ const styles = StyleSheet.create({
     color: "#15803d",
   },
   batchIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: "100%",
+    height: 135,
+    borderRadius: 0,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   batchIconText: {
-    fontSize: 22,
-    lineHeight: 28,
+    marginTop: 26,
+    fontSize: 60,
+    lineHeight: 70,
     textAlign: "center",
     textAlignVertical: "center",
   },
+  farmerRegion: {
+    fontSize: 12,
+  },
   suggestionBottomBlock: {
-    gap: 3,
+    gap: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   suggestionProduct: {
     fontSize: 16,
@@ -702,8 +734,8 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   suggestionFarmer: {
-    fontSize: 13,
-    fontWeight: "500",
+    fontSize: 14,
+    fontWeight: "600",
     color: "#374151",
   },
   batchPriceText: {
@@ -729,24 +761,40 @@ const styles = StyleSheet.create({
     color: "#6b7280",
     fontSize: 14,
   },
+  batchesRow: {
+    gap: 6,
+    paddingRight: 4,
+  },
   batchCard: {
-    width: 240,
-    height: 112,
+    width: 133,
     backgroundColor: "transparent",
     borderRadius: uiTheme.radius.card,
-    padding: 12,
-    justifyContent: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    justifyContent: "flex-start",
     borderWidth: 0,
     elevation: 0,
   },
   batchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    flexDirection: "column",
+    alignItems: "stretch",
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: uiTheme.colors.surface,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
   },
   batchInfoCol: {
-    flex: 1,
-    gap: 3,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  batchFarmBadge: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    maxWidth: "80%",
+    overflow: "hidden",
   },
   batchHeaderRow: {
     flexDirection: "row",
@@ -772,23 +820,38 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 14,
-    borderRadius: 14,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: uiTheme.colors.primary,
+    shadowColor: uiTheme.colors.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  activateFarmerIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#bbf7d0",
+    alignItems: "center",
+    justifyContent: "center",
   },
   activateFarmerText: {
     flex: 1,
     gap: 4,
   },
   activateFarmerTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#111827",
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#ffffff",
   },
   activateFarmerDescription: {
     fontSize: 13,
+    color: "rgba(255, 255, 255, 0.88)",
+  },
+  batchVarietyText: {
+    fontSize: 11,
     color: "#6b7280",
   },
 });

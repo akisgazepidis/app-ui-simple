@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from app.models import (
     BatchStatus,
     BidStatus,
+    OrderStatus,
     PackagingType,
     QualityGrade,
     ShipmentStatus,
@@ -16,6 +17,7 @@ class UserRegister(BaseModel):
     password: str = Field(min_length=8)
     full_name: str = Field(min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=50)
+    birth_date: date | None = None
     business_name: str | None = Field(default=None, max_length=255)
     vat_number: str | None = Field(default=None, max_length=50)
     region: str | None = Field(default=None, max_length=100)
@@ -25,6 +27,7 @@ class UserRegister(BaseModel):
 class ProfileUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=50)
+    birth_date: date | None = None
     business_name: str | None = Field(default=None, max_length=255)
     vat_number: str | None = Field(default=None, max_length=50)
     region: str | None = Field(default=None, max_length=100)
@@ -37,6 +40,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     full_name: str
     phone: str | None
+    birth_date: date | None = None
     role: UserRole
     farmer_enabled: bool = False
     business_name: str | None
@@ -58,6 +62,11 @@ class TokenResponse(BaseModel):
 class ProductCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     variety: str | None = None
+    description: str | None = None
+
+
+class ProductUpdate(BaseModel):
+    variety: str | None = Field(default=None, max_length=100)
     description: str | None = None
 
 
@@ -117,6 +126,7 @@ class CatalogSearchItem(BaseModel):
     farmer_id: int
     farmer_name: str
     farmer_avatar_url: str | None = None
+    farmer_cover_url: str | None = None
     farm_id: int
     farm_name: str
     region: str
@@ -138,6 +148,16 @@ class BatchCreate(BaseModel):
     starting_price_per_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     harvest_date: date
 
+
+class BatchUpdate(BaseModel):
+    variety: str | None = Field(default=None, max_length=100)
+    quality_grade: QualityGrade | None = None
+    packaging_type: PackagingType | None = None
+    total_quantity_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    min_order_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    starting_price_per_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    harvest_date: date | None = None
+    
 
 class BatchResponse(BaseModel):
     id: int
@@ -237,3 +257,43 @@ class FarmUpdate(BaseModel):
     altitude_m: int | None = None
     certifications: str | None = None
     hub_name: str | None = Field(default=None, max_length=255)
+
+# --- Direct purchases (replace the offer/bid flow) ---------------------------
+
+class OrderCreate(BaseModel):
+    quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+
+
+class OrderResponse(BaseModel):
+    id: int
+    batch_id: int
+    buyer_id: int
+    quantity_kg: Decimal
+    unit_price_per_kg: Decimal
+    subtotal_amount: Decimal
+    shipping_amount: Decimal
+    total_amount: Decimal
+    status: OrderStatus
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OrderListItem(OrderResponse):
+    """An order with the details both list screens need."""
+
+    product_name: str
+    variety: str | None = None
+    farm_id: int
+    farm_name: str
+    shipment_status: ShipmentStatus | None = None
+    tracking_token: str | None = None
+
+
+class BuyerOrderResponse(OrderListItem):
+    pass
+
+
+class FarmerSaleResponse(OrderListItem):
+    buyer_name: str
+    buyer_business_name: str | None = None

@@ -2,30 +2,35 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { sanitizeDecimalInput } from "../../utils/decimalInput";
+import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
+import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
 import type { Batch, CatalogSearchItem } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
+import {
+  checkPurchaseQuantity,
+  defaultPurchaseQuantity,
+  describePurchaseQuantityError,
+  isLeftoverBatch,
+} from "../../utils/purchaseRules";
 
 interface ProductDetailScreenProps {
   item: CatalogSearchItem;
   onViewFarmerProfile: (farmerId: number, farmId: number) => void;
-  onBidSuccess: () => void;
+  onPurchaseSuccess: () => void;
 }
 
 export default function ProductDetailScreen({
   item,
   onViewFarmerProfile,
-  onBidSuccess,
+  onPurchaseSuccess,
 }: ProductDetailScreenProps) {
   const { t } = useLanguage();
 
@@ -35,8 +40,6 @@ export default function ProductDetailScreen({
   const [submitting, setSubmitting] = useState(false);
 
   const [quantityKg, setQuantityKg] = useState("");
-  const [deliveryDate, setDeliveryDate] = useState("");
-  const [notes, setNotes] = useState("");
 
   useEffect(() => {
     const loadProductBatches = async () => {
@@ -54,7 +57,7 @@ export default function ProductDetailScreen({
 
         if (matching.length > 0) {
           setSelectedBatchId(matching[0].id);
-          setQuantityKg(String(matching[0].min_order_kg || 50));
+          setQuantityKg(String(defaultPurchaseQuantity(matching[0])));
         }
       } catch {
         setBatches([]);
@@ -71,10 +74,10 @@ export default function ProductDetailScreen({
 
   const handleSelectBatch = (batch: Batch) => {
     setSelectedBatchId(batch.id);
-    setQuantityKg(String(batch.min_order_kg || 50));
+    setQuantityKg(String(defaultPurchaseQuantity(batch)));
   };
 
-  const handleSubmitBid = async () => {
+  const handleBuy = () => {
     if (!selectedBatch) {
       Alert.alert(t("noActiveBatchTitle"), t("noActiveBatchMessage"));
       return;
@@ -82,47 +85,43 @@ export default function ProductDetailScreen({
 
     const quantity = parseFloat(quantityKg);
 
-    if (isNaN(quantity) || quantity <= 0) {
-      Alert.alert(t("error"), t("invalidQuantity"));
+    const quantityError = checkPurchaseQuantity(selectedBatch, quantity);
+    if (quantityError) {
+      const { title, message } = describePurchaseQuantityError(quantityError, t);
+      Alert.alert(title, message);
       return;
     }
 
-    if (quantity < selectedBatch.min_order_kg) {
-      Alert.alert(
-        t("minimumOrderTitle"),
-        `${t("minimumOrderPrefix")} ${selectedBatch.min_order_kg} kg.`
-      );
-      return;
-    }
+    const productsTotal =
+      quantity * Number(selectedBatch.starting_price_per_kg);
 
-    if (quantity > selectedBatch.remaining_quantity_kg) {
-      Alert.alert(
-        t("insufficientStockTitle"),
-        `${t("availableOnly")} ${selectedBatch.remaining_quantity_kg} kg.`
-      );
-      return;
-    }
+    // The purchase is final, so ask before placing it.
+    Alert.alert(
+      t("confirmPurchaseTitle"),
+      `${item.product_name}: ${quantity} kg\n${t("productsTotal")}: ${productsTotal.toFixed(2)} €\n\n${t("shippingAddedNote")}\n${t("confirmPurchasePrompt")}`,
+      [
+        { text: t("cancel"), style: "cancel" },
+        {
+          text: t("buyNow"),
+          onPress: () => void placeOrder(selectedBatch.id, quantity),
+        },
+      ]
+    );
+  };
 
+  const placeOrder = async (batchId: number, quantity: number) => {
     setSubmitting(true);
 
     try {
-      await api.createBid(selectedBatch.id, {
-        quantity_kg: quantity,
-        offered_price_per_kg: selectedBatch.starting_price_per_kg,
-        ...(deliveryDate.trim()
-          ? { delivery_date: deliveryDate.trim() }
-          : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      } as any);
+      const order = await api.createOrder(batchId, { quantity_kg: quantity });
 
-      Alert.alert(t("success"), t("submitBidSuccess"), [
-        { text: t("ok"), onPress: onBidSuccess },
-      ]);
-    } catch (err: any) {
       Alert.alert(
-        t("error"),
-        err?.message || t("submitBidFailed")
+        t("success"),
+        `${t("purchaseSuccess")} ${Number(order.total_amount).toFixed(2)} €`,
+        [{ text: t("ok"), onPress: onPurchaseSuccess }]
       );
+    } catch (err: any) {
+      Alert.alert(t("error"), err?.message || t("purchaseFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -133,11 +132,8 @@ export default function ProductDetailScreen({
     (selectedBatch?.starting_price_per_kg ?? 0);
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.content}>
+    <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.content} {...KEYBOARD_SCROLL_PROPS}>
         <View style={styles.card}>
           <View style={styles.headerRow}>
             <Text style={styles.title}>{item.product_name}</Text>
@@ -204,8 +200,10 @@ export default function ProductDetailScreen({
                   </View>
 
                   <Text style={styles.batchMeta}>
-                    {t("available")}: {batch.remaining_quantity_kg} kg •{" "}
-                    {t("minOrder")}: {batch.min_order_kg} kg
+                    {t("available")}: {Number(batch.remaining_quantity_kg)} kg •{" "}
+                    {isLeftoverBatch(batch)
+                      ? t("leftoverWholeOnly")
+                      : `${t("minOrder")}: ${Number(batch.min_order_kg)} kg`}
                   </Text>
                 </Pressable>
               );
@@ -214,17 +212,17 @@ export default function ProductDetailScreen({
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>{t("submitOffer")}</Text>
+          <Text style={styles.sectionTitle}>{t("buyNow")}</Text>
 
           <Text style={styles.inputLabel}>{t("quantityOrder")}</Text>
           <TextInput
             style={styles.input}
             value={quantityKg}
-            onChangeText={setQuantityKg}
+            onChangeText={(text) => setQuantityKg(sanitizeDecimalInput(text))}
             keyboardType="decimal-pad"
             placeholder={
               selectedBatch
-                ? `${t("minimum")} ${selectedBatch.min_order_kg} kg`
+                ? `${t("minimum")} ${defaultPurchaseQuantity(selectedBatch)} kg`
                 : t("exampleQuantity")
             }
           />
@@ -236,43 +234,26 @@ export default function ProductDetailScreen({
               : t("selectBatch")}
           </Text>
 
-          <Text style={styles.inputLabel}>{t("deliveryDate")}</Text>
-          <TextInput
-            style={styles.input}
-            value={deliveryDate}
-            onChangeText={setDeliveryDate}
-            placeholder={t("deliveryDatePlaceholder")}
-          />
-
-          <Text style={styles.inputLabel}>{t("notesTerms")}</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            value={notes}
-            onChangeText={setNotes}
-            multiline
-            numberOfLines={3}
-            placeholder={t("notesPlaceholder")}
-          />
-
           <View style={styles.totalBox}>
-            <Text style={styles.totalLabel}>{t("offerTotal")}:</Text>
+            <Text style={styles.totalLabel}>{t("productsTotal")}:</Text>
             <Text style={styles.totalValue}>{totalCost.toFixed(2)} €</Text>
           </View>
+          <Text style={styles.shippingNote}>{t("shippingAddedNote")}</Text>
 
           <Pressable
             style={[styles.primaryBtn, submitting && styles.btnDisabled]}
-            onPress={handleSubmitBid}
+            onPress={handleBuy}
             disabled={submitting}
           >
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.primaryBtnText}>{t("submitOffer")}</Text>
+              <Text style={styles.primaryBtnText}>{t("buyNow")}</Text>
             )}
           </Pressable>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -397,9 +378,9 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.text,
     backgroundColor: uiTheme.colors.surface,
   },
-  textArea: {
-    minHeight: 72,
-    textAlignVertical: "top",
+  shippingNote: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
   },
   totalBox: {
     flexDirection: "row",

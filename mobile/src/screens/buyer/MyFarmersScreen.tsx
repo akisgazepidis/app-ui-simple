@@ -5,10 +5,10 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
-  Text,
   View,
-  Image
+  Image,
 } from "react-native";
+import { Text } from "../../components/FixedText";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";

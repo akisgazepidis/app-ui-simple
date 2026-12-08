@@ -37,6 +37,7 @@ from app.schemas import (
     UserResponse,
     BatchCreate,
     BatchResponse,
+    BatchUpdate,
     BidCreate,
     BidResponse,
     FarmCreate,
@@ -44,6 +45,7 @@ from app.schemas import (
     FarmerProfileResponse,
     ProductCreate,
     ProductResponse,
+    ProductUpdate,
     CatalogSearchItem,
     ShipmentDisputeRequest,
     ShipmentResponse,
@@ -53,6 +55,10 @@ from app.schemas import (
     IncomingBidResponse,
     FarmUpdate,
     CoverPhotoResponse,
+    OrderCreate,
+    OrderResponse,
+    BuyerOrderResponse,
+    FarmerSaleResponse,
 )
 
 MAX_AVATAR_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -220,6 +226,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         password_hash=hash_password(payload.password),
         full_name=payload.full_name,
         phone=payload.phone,
+        birth_date=payload.birth_date,
         role=UserRole.BUYER,
         business_name=payload.business_name,
         vat_number=payload.vat_number,
@@ -517,6 +524,41 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
     return batch
 
 
+@app.patch("/batches/{batch_id}", response_model=BatchResponse)
+def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_db),
+                 current_user: User = Depends(get_current_user)):
+    batch = db.execute(select(HarvestBatch).where(HarvestBatch.id == batch_id)
+                       .with_for_update()).scalar_one_or_none()
+    if not batch:
+        raise HTTPException(404, "Batch not found")
+    farm = db.get(Farm, batch.farm_id)
+    if not farm or farm.owner_id != current_user.id:
+        raise HTTPException(403, "Not authorized to update this batch")
+
+    updates = payload.model_dump(exclude_unset=True)
+
+    if "total_quantity_kg" in updates:
+        sold = batch.total_quantity_kg - batch.remaining_quantity_kg
+        new_total = updates["total_quantity_kg"]
+        if new_total < sold:
+            raise HTTPException(400, f"Total cannot be less than already sold ({sold} kg)")
+        batch.remaining_quantity_kg = new_total - sold
+        if batch.remaining_quantity_kg == 0:
+            batch.status = BatchStatus.SOLD_OUT
+        elif batch.status == BatchStatus.SOLD_OUT:
+            batch.status = BatchStatus.OPEN
+
+    for field, value in updates.items():
+        setattr(batch, field, value)
+
+    if batch.min_order_kg > batch.total_quantity_kg:
+        raise HTTPException(400, "min_order_kg cannot exceed total_quantity_kg")
+
+    db.commit()
+    db.refresh(batch)
+    return batch
+
+
 @app.post("/batches/{batch_id}/bids", response_model=BidResponse, status_code=status.HTTP_201_CREATED)
 def place_bid(
     batch_id: int,
@@ -741,6 +783,153 @@ def cancel_bid(
 
 
 
+# --- Direct purchases --------------------------------------------------------
+# A buyer's purchase is final: it reserves stock and creates the order and its
+# shipment in one step, with no approval from the farmer.
+
+@app.post("/batches/{batch_id}/orders", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
+def create_order(
+    batch_id: int,
+    payload: OrderCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        batch = db.execute(
+            select(HarvestBatch).where(HarvestBatch.id == batch_id).with_for_update()
+        ).scalar_one_or_none()
+        if not batch:
+            raise HTTPException(status_code=404, detail="Batch not found")
+
+        is_owner = db.execute(
+            select(Farm.id).where(Farm.id == batch.farm_id, Farm.owner_id == current_user.id)
+        ).scalar_one_or_none()
+        if is_owner:
+            raise HTTPException(status_code=403, detail="You cannot buy from your own batch")
+        if batch.status != BatchStatus.OPEN:
+            raise HTTPException(status_code=400, detail="Batch is not available for purchase")
+        if payload.quantity_kg > batch.remaining_quantity_kg:
+            raise HTTPException(status_code=400, detail="Insufficient remaining batch quantity")
+        if batch.remaining_quantity_kg < batch.min_order_kg:
+            # A leftover smaller than the minimum order can only be bought whole,
+            # otherwise it could never be sold.
+            if payload.quantity_kg != batch.remaining_quantity_kg:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Only the whole remaining quantity ({batch.remaining_quantity_kg} kg) can be bought",
+                )
+        elif payload.quantity_kg < batch.min_order_kg:
+            raise HTTPException(status_code=400, detail="Quantity below minimum order")
+
+        batch.remaining_quantity_kg -= payload.quantity_kg
+        if batch.remaining_quantity_kg == Decimal("0.00"):
+            batch.status = BatchStatus.SOLD_OUT
+
+        unit_price = batch.starting_price_per_kg
+        subtotal_amount = money(payload.quantity_kg * unit_price)
+        commission_amount = money(DEFAULT_COMMISSION_AMOUNT)
+        shipping_amount = money(DEFAULT_SHIPPING_AMOUNT)
+
+        order = Order(
+            batch_id=batch.id,
+            buyer_id=current_user.id,
+            bid_id=None,
+            quantity_kg=payload.quantity_kg,
+            unit_price_per_kg=unit_price,
+            subtotal_amount=subtotal_amount,
+            commission_amount=commission_amount,
+            shipping_amount=shipping_amount,
+            total_amount=money(subtotal_amount + commission_amount + shipping_amount),
+            status=OrderStatus.ESCROW_LOCKED,
+        )
+        db.add(order)
+        db.flush()
+
+        db.add(
+            Shipment(
+                order_id=order.id,
+                tracking_token=f"SHP-{uuid.uuid4().hex[:12].upper()}",
+                status=ShipmentStatus.PENDING_DROPOFF,
+            )
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+    db.refresh(order)
+    return order
+
+
+def _order_list_item(order: Order, batch: HarvestBatch, farm: Farm, shipment: Shipment | None) -> dict:
+    return {
+        "id": order.id,
+        "batch_id": order.batch_id,
+        "buyer_id": order.buyer_id,
+        "quantity_kg": order.quantity_kg,
+        "unit_price_per_kg": order.unit_price_per_kg,
+        "subtotal_amount": order.subtotal_amount,
+        "shipping_amount": order.shipping_amount,
+        "total_amount": order.total_amount,
+        "status": order.status,
+        "created_at": order.created_at,
+        "product_name": batch.product_name,
+        "variety": batch.variety,
+        "farm_id": farm.id,
+        "farm_name": farm.name,
+        "shipment_status": shipment.status if shipment else None,
+        "tracking_token": shipment.tracking_token if shipment else None,
+    }
+
+
+@app.get("/buyers/me/orders", response_model=list[BuyerOrderResponse])
+def list_my_orders(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rows = db.execute(
+        select(Order, HarvestBatch, Farm, Shipment)
+        .join(HarvestBatch, HarvestBatch.id == Order.batch_id)
+        .join(Farm, Farm.id == HarvestBatch.farm_id)
+        .outerjoin(Shipment, Shipment.order_id == Order.id)
+        .where(Order.buyer_id == current_user.id)
+        .order_by(Order.created_at.desc(), Order.id.desc())
+    ).all()
+
+    return [_order_list_item(order, batch, farm, shipment) for order, batch, farm, shipment in rows]
+
+
+@app.get("/farmers/me/sales", response_model=list[FarmerSaleResponse])
+def list_my_sales(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not current_user.farmer_enabled:
+        raise HTTPException(status_code=403, detail="Only farmers can view sales")
+
+    rows = db.execute(
+        select(Order, HarvestBatch, Farm, Shipment, User)
+        .join(HarvestBatch, HarvestBatch.id == Order.batch_id)
+        .join(Farm, Farm.id == HarvestBatch.farm_id)
+        .join(User, User.id == Order.buyer_id)
+        .outerjoin(Shipment, Shipment.order_id == Order.id)
+        .where(Farm.owner_id == current_user.id)
+        .order_by(Order.created_at.desc(), Order.id.desc())
+    ).all()
+
+    return [
+        {
+            **_order_list_item(order, batch, farm, shipment),
+            "buyer_name": buyer.full_name,
+            "buyer_business_name": buyer.business_name,
+        }
+        for order, batch, farm, shipment, buyer in rows
+    ]
+
+
 ALLOWED_SHIPMENT_TRANSITIONS: dict[ShipmentStatus, set[ShipmentStatus]] = {
     ShipmentStatus.PENDING_DROPOFF: {ShipmentStatus.DROPPED_OFF},
     ShipmentStatus.DROPPED_OFF: {ShipmentStatus.OUT_FOR_DELIVERY},
@@ -958,6 +1147,7 @@ def search_catalog(
             farmer_id=user.id,
             farmer_name=user.full_name,
             farmer_avatar_url=user.avatar_url,
+            farmer_cover_url=user.cover_url,
             farm_id=farm.id,
             farm_name=farm.name,
             region=farm.region,
@@ -992,6 +1182,39 @@ def delete_farm_product(
     db.delete(product)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.patch("/farms/{farm_id}/products/{product_id}", response_model=ProductResponse)
+def update_farm_product(
+    farm_id: int,
+    product_id: int,
+    payload: ProductUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not current_user.farmer_enabled:
+        raise HTTPException(status_code=403, detail="Only farmers can update products")
+
+    farm = db.get(Farm, farm_id)
+    if not farm or farm.owner_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Farm not found or not owned by user")
+
+    product = db.execute(
+        select(Product).where(Product.id == product_id, Product.farm_id == farm.id)
+    ).scalar_one_or_none()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    updates = payload.model_dump(exclude_unset=True)
+    for field, value in updates.items():
+        # Store empty strings as NULL so "clearing" a field works.
+        if isinstance(value, str):
+            value = value.strip() or None
+        setattr(product, field, value)
+
+    db.commit()
+    db.refresh(product)
+    return product
 
 @app.get("/batches", response_model=list[BatchResponse])
 def list_batches(

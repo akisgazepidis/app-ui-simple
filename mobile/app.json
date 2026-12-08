@@ -22,12 +22,13 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-    [
-      "expo-image-picker",
-      {
-        "photosPermission": "Η εφαρμογή χρειάζεται πρόσβαση στις φωτογραφίες για την εικόνα προφίλ."
-      }
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Η εφαρμογή χρειάζεται πρόσβαση στις φωτογραφίες για την εικόνα προφίλ."
+        }
+      ],
+      "@react-native-community/datetimepicker"
     ]
-  ]
   }
 }

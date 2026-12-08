@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import {
   ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { formatDate } from "../../utils/date";
+import { Text } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "../../api/client";
@@ -20,6 +22,7 @@ interface FarmerCropScreenProps {
   farmerId: number;
   initialFarmId?: number | null;
   onSelectBatch?: (batchId: number) => void;
+  onEditBatch?: (batch: Batch) => void;
   onOpenSettings?: () => void;
 }
 
@@ -31,6 +34,7 @@ const BATCH_STATUS_KEYS: Record<string, TranslationKey> = {
 
 export default function FarmerCropScreen({
   farmerId,
+  onEditBatch,
   onOpenSettings,
 }: FarmerCropScreenProps) {
   const insets = useSafeAreaInsets();
@@ -42,8 +46,8 @@ export default function FarmerCropScreen({
   const [editBatchesMode, setEditBatchesMode] = useState(false);
   const [deletingBatchId, setDeletingBatchId] = useState<number | null>(null);
 
-  const loadCrops = useCallback(async () => {
-    setLoading(true);
+  const loadCrops = useCallback(async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
 
     try {
       const farmerData: FarmerProfile = await api.getFarmerProfile(farmerId);
@@ -61,9 +65,14 @@ export default function FarmerCropScreen({
     }
   }, [farmerId, t]);
 
-  useEffect(() => {
-    void loadCrops();
-  }, [loadCrops]);
+  // Reload whenever the screen regains focus (e.g. after editing a harvest).
+  const hasLoadedOnce = React.useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      void loadCrops(!hasLoadedOnce.current);
+      hasLoadedOnce.current = true;
+    }, [loadCrops])
+  );
 
   const handleDeleteBatch = (batch: Batch) => {
     Alert.alert(
@@ -202,6 +211,27 @@ export default function FarmerCropScreen({
                     </Text>
                   </View>
 
+                  {editBatchesMode && onEditBatch ? (
+                    <Pressable
+                      style={[
+                        styles.editBatchBtn,
+                        deletingBatchId !== null && styles.disabledBtn,
+                      ]}
+                      disabled={deletingBatchId !== null}
+                      onPress={() => onEditBatch(batch)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t("editHarvestTitle")}: ${
+                        batch.product_name
+                      }`}
+                    >
+                      <Ionicons
+                        name="create-outline"
+                        size={27}
+                        color={uiTheme.colors.primary}
+                      />
+                    </Pressable>
+                  ) : null}
+
                   {editBatchesMode ? (
                     <Pressable
                       style={[
@@ -220,7 +250,7 @@ export default function FarmerCropScreen({
                       ) : (
                         <Ionicons
                           name="trash-outline"
-                          size={18}
+                          size={27}
                           color="#dc2626"
                         />
                       )}
@@ -240,7 +270,7 @@ export default function FarmerCropScreen({
 
                 {batch.harvest_date ? (
                   <Text style={styles.dateText}>
-                    {t("harvestDatePrefix")} {batch.harvest_date}
+                    {t("harvestDatePrefix")} {formatDate(batch.harvest_date)}
                   </Text>
                 ) : null}
               </View>
@@ -317,15 +347,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   productIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 66,
+    height: 66,
+    borderRadius: 33,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   productIconText: {
-    fontSize: 18,
+    fontSize: 36,
   },
   cardMainCol: {
     flex: 1,
@@ -355,10 +385,19 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: uiTheme.colors.muted,
   },
+  editBatchBtn: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: uiTheme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 6,
+  },
   deleteBatchBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: "#fee2e2",
     alignItems: "center",
     justifyContent: "center",

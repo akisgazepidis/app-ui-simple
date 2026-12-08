@@ -1,12 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { Text, TextInput } from "./FixedText";
 import { GREECE_REGIONAL_UNITS } from "../data/greeceRegions";
 import type { GreekRegionalUnit } from "../data/greeceRegions";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -16,16 +15,20 @@ interface GreekRegionalUnitDropdownProps {
   value: GreekRegionalUnit | "";
   onChange: (value: GreekRegionalUnit) => void;
   placeholder: string;
+  /** Called when the list opens or its search box gets focus, with the dropdown's view. */
+  onOpen?: (view: React.ComponentRef<typeof View> | null) => void;
 }
 
 export default function GreekRegionalUnitDropdown({
   value,
   onChange,
   placeholder,
+  onOpen,
 }: GreekRegionalUnitDropdownProps) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const wrapperRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const filteredUnits = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -42,10 +45,13 @@ export default function GreekRegionalUnitDropdown({
   };
 
   return (
-    <View style={styles.wrapper}>
+    <View style={styles.wrapper} ref={wrapperRef}>
       <Pressable
         style={[styles.trigger, open && styles.triggerOpen]}
-        onPress={() => setOpen((current) => !current)}
+        onPress={() => {
+          if (!open) onOpen?.(wrapperRef.current);
+          setOpen((current) => !current);
+        }}
         accessibilityRole="button"
         accessibilityLabel={value || placeholder}
         accessibilityState={{ expanded: open }}
@@ -63,6 +69,7 @@ export default function GreekRegionalUnitDropdown({
             placeholder={t("regionSearchPlaceholder")}
             value={search}
             onChangeText={setSearch}
+            onFocus={() => onOpen?.(wrapperRef.current)}
             autoCapitalize="none"
           />
 

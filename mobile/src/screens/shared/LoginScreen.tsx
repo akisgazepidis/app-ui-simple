@@ -6,17 +6,18 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { User } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
+import BirthDateField from "../../components/BirthDateField";
 
 interface LoginScreenProps {
-  onSuccess: (user: User) => void;
+  /** isNewAccount is true right after sign-up, false after a normal login. */
+  onSuccess: (user: User, isNewAccount: boolean) => void;
 }
 
 export default function LoginScreen({ onSuccess }: LoginScreenProps) {
@@ -25,7 +26,9 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [birthDate, setBirthDate] = useState<Date | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
@@ -36,8 +39,13 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
       return;
     }
 
-    if (mode === "register" && !fullName.trim()) {
+    if (mode === "register" && (!firstName.trim() || !lastName.trim())) {
       Alert.alert(t("error"), t("fullNameRequired"));
+      return;
+    }
+
+    if (mode === "register" && !birthDate) {
+      Alert.alert(t("error"), t("birthDateRequired"));
       return;
     }
 
@@ -46,14 +54,17 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
     try {
       if (mode === "login") {
         const response = await api.login(cleanEmail, password);
-        onSuccess(response.user);
+        onSuccess(response.user, false);
       } else {
         const response = await api.register({
           email: cleanEmail,
           password,
-          full_name: fullName.trim(),
+          full_name: `${firstName.trim()} ${lastName.trim()}`,
+          birth_date: birthDate
+            ? `${birthDate.getFullYear()}-${String(birthDate.getMonth() + 1).padStart(2, "0")}-${String(birthDate.getDate()).padStart(2, "0")}`
+            : undefined,
         });
-        onSuccess(response.user);
+        onSuccess(response.user, true);
       }
     } catch (err: any) {
       Alert.alert(t("error"), err?.message || t("loginFailed"));
@@ -79,12 +90,33 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
         </Text>
 
         {!isLogin ? (
-          <TextInput
-            style={styles.input}
-            placeholder={t("fullNamePlaceholder")}
-            value={fullName}
-            onChangeText={setFullName}
-            autoCapitalize="words"
+          <View style={styles.nameRow}>
+            <TextInput
+              style={[styles.input, styles.nameInput]}
+              placeholder={t("firstNamePlaceholder")}
+              value={firstName}
+              onChangeText={setFirstName}
+              autoCapitalize="words"
+              textContentType="givenName"
+              autoComplete="name-given"
+            />
+            <TextInput
+              style={[styles.input, styles.nameInput]}
+              placeholder={t("lastNamePlaceholder")}
+              value={lastName}
+              onChangeText={setLastName}
+              autoCapitalize="words"
+              textContentType="familyName"
+              autoComplete="name-family"
+            />
+          </View>
+        ) : null}
+
+        {!isLogin ? (
+          <BirthDateField
+            value={birthDate}
+            onChange={setBirthDate}
+            placeholder={t("birthDatePlaceholder")}
           />
         ) : null}
 
@@ -135,6 +167,13 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  nameRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  nameInput: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: uiTheme.colors.background,
