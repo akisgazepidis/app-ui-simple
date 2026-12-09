@@ -18,9 +18,10 @@ import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 interface LoginScreenProps {
   /** isNewAccount is true right after sign-up, false after a normal login. */
   onSuccess: (user: User, isNewAccount: boolean) => void;
+  onForgotPassword: (email: string) => void;
 }
 
-export default function LoginScreen({ onSuccess }: LoginScreenProps) {
+export default function LoginScreen({ onSuccess, onForgotPassword }: LoginScreenProps) {
   const { t } = useLanguage();
 
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -139,6 +140,17 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
           secureTextEntry
         />
 
+        {isLogin ? (
+          <Pressable
+            style={styles.forgotBtn}
+            onPress={() => onForgotPassword(email.trim().toLowerCase())}
+            disabled={loading}
+            accessibilityRole="button"
+          >
+            <Text style={styles.switchText}>{t("forgotPassword")}</Text>
+          </Pressable>
+        ) : null}
+
         <Pressable
           style={[styles.primaryBtn, loading && styles.btnDisabled]}
           onPress={handleSubmit}
@@ -224,6 +236,10 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.surface,
     fontSize: 16,
     fontWeight: "700",
+  },
+  forgotBtn: {
+    alignSelf: "flex-end",
+    paddingVertical: 2,
   },
   switchBtn: {
     alignItems: "center",

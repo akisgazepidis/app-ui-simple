@@ -1,0 +1,400 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text, TextInput } from "../../components/FixedText";
+import { ProductIcon } from "../../components/ProductIcon";
+import PriceBreakdown from "../../components/PriceBreakdown";
+import CheckoutModal, { type CheckoutItem } from "../../components/CheckoutModal";
+import { api, type DeliveryDetails } from "../../api/client";
+import { useCart, type CartItem } from "../../cart/CartContext";
+import { usePricing } from "../../hooks/usePricing";
+import { useLanguage } from "../../i18n/LanguageContext";
+import { sanitizeDecimalInput } from "../../utils/decimalInput";
+import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
+import {
+  checkPurchaseQuantity,
+  describePurchaseQuantityError,
+} from "../../utils/purchaseRules";
+import { uiTheme } from "../../theme/uiTheme";
+
+interface Props {
+  onPurchaseSuccess: () => void;
+  onBrowse: () => void;
+}
+
+type Parcel = { key: string; farmNames: string[]; items: CartItem[] };
+
+/** Lots from the same farmer travel together: one parcel, one shipping fee. */
+function groupIntoParcels(items: CartItem[]): Parcel[] {
+  const parcels = new Map<string, Parcel>();
+  for (const item of items) {
+    const key = item.farmerId ? `farmer-${item.farmerId}` : `farm-${item.farmId}`;
+    const parcel = parcels.get(key) ?? { key, farmNames: [], items: [] };
+    const farmName = item.farmName ?? "";
+    if (farmName && !parcel.farmNames.includes(farmName)) parcel.farmNames.push(farmName);
+    parcel.items.push(item);
+    parcels.set(key, parcel);
+  }
+  return [...parcels.values()];
+}
+
+const stockOf = (item: CartItem) => ({
+  remaining_quantity_kg: item.remainingKg,
+  min_order_kg: item.minOrderKg,
+});
+
+export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
+  const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
+  const pricing = usePricing();
+  const { items, setQuantity, removeItem, clear, refresh } = useCart();
+
+  const [refreshing, setRefreshing] = useState(true);
+  const [checkout, setCheckout] = useState<CheckoutItem | null>(null);
+  // What the user is typing, per lot (the cart keeps the parsed number).
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  // Prices and stock may have changed since the lots were added.
+  const reload = useCallback(async () => {
+    const ids = itemsRef.current.map((item) => item.batchId);
+    if (ids.length === 0) {
+      setRefreshing(false);
+      return;
+    }
+    const results = await Promise.allSettled(ids.map((id) => api.getBatch(id)));
+    refresh(
+      results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))
+    );
+    setRefreshing(false);
+  }, [refresh]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const parcels = useMemo(() => groupIntoParcels(items), [items]);
+  const problemFor = (item: CartItem) =>
+    !item.available ? "unavailable" : checkPurchaseQuantity(stockOf(item), item.quantityKg);
+  const hasProblems = items.some((item) => problemFor(item) !== null);
+  const productsTotal = items.reduce((sum, item) => sum + item.quantityKg * item.pricePerKg, 0);
+
+  const handleQuantity = (item: CartItem, text: string) => {
+    const clean = sanitizeDecimalInput(text);
+    setDrafts((current) => ({ ...current, [item.batchId]: clean }));
+    setQuantity(item.batchId, parseFloat(clean) || 0);
+  };
+
+  const handleRemove = (item: CartItem) => {
+    removeItem(item.batchId);
+    setDrafts((current) => {
+      const next = { ...current };
+      delete next[item.batchId];
+      return next;
+    });
+  };
+
+  const handleCheckout = () => {
+    const firstProblem = items.find((item) => problemFor(item) !== null);
+    if (firstProblem) {
+      const problem = problemFor(firstProblem);
+      if (problem && problem !== "unavailable") {
+        const { title, message } = describePurchaseQuantityError(problem, t);
+        Alert.alert(`${firstProblem.productName}: ${title}`, message);
+      } else {
+        Alert.alert(t("error"), t("cartFixItems"));
+      }
+      return;
+    }
+    setCheckout({
+      productName: items[0].productName,
+      quantityKg: items[0].quantityKg,
+      productsTotal,
+      parcels: parcels.length,
+      lines: items.map((item) => ({
+        productName: item.productName,
+        variety: item.variety,
+        quantityKg: item.quantityKg,
+      })),
+    });
+  };
+
+  const placeOrders = async (delivery: DeliveryDetails) => {
+    try {
+      const orders = await api.checkoutCart({
+        items: items.map((item) => ({ batch_id: item.batchId, quantity_kg: item.quantityKg })),
+        delivery,
+      });
+      const total = orders.reduce((sum, order) => sum + Number(order.total_amount), 0);
+      setCheckout(null);
+      clear();
+      Alert.alert(t("success"), `${t("purchaseSuccess")} ${total.toFixed(2)} €`, [
+        { text: t("ok"), onPress: onPurchaseSuccess },
+      ]);
+    } catch (err: any) {
+      Alert.alert(t("error"), err?.message || t("purchaseFailed"));
+      // Show what changed (e.g. someone bought the last kilos).
+      void reload();
+    }
+  };
+
+  if (items.length === 0) {
+    return (
+      <View style={[styles.container, styles.empty]}>
+        <Ionicons name="cart-outline" size={56} color={uiTheme.colors.muted} />
+        <Text style={styles.emptyTitle}>{t("cartEmpty")}</Text>
+        <Text style={styles.emptyHint}>{t("cartEmptyHint")}</Text>
+        <Pressable style={styles.secondaryBtn} onPress={onBrowse} accessibilityRole="button">
+          <Text style={styles.secondaryBtnText}>{t("continueShopping")}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.content} {...KEYBOARD_SCROLL_PROPS}>
+        {refreshing ? (
+          <ActivityIndicator color={uiTheme.colors.primary} style={styles.loader} />
+        ) : null}
+
+        {parcels.map((parcel) => (
+          <View key={parcel.key} style={styles.card}>
+            <View style={styles.parcelHeader}>
+              <MaterialCommunityIcons name="truck-outline" size={22} color={uiTheme.colors.primary} />
+              <View style={styles.flex}>
+                <Text style={styles.parcelTitle} numberOfLines={1}>
+                  {t("cartParcelFrom")} {parcel.farmNames.join(", ")}
+                </Text>
+                <Text style={styles.parcelHint}>{t("cartParcelHint")}</Text>
+              </View>
+            </View>
+
+            {parcel.items.map((item) => {
+              const problem = problemFor(item);
+              const problemText =
+                problem === "unavailable"
+                  ? t("cartUnavailable")
+                  : problem
+                    ? describePurchaseQuantityError(problem, t).message
+                    : null;
+              return (
+                <View key={item.batchId} style={styles.itemRow}>
+                  <ProductIcon name={item.productName} style={styles.itemIcon} />
+                  <View style={styles.flex}>
+                    <Text style={styles.itemName} numberOfLines={1}>
+                      {item.productName}
+                      {item.variety ? ` · ${item.variety}` : ""}
+                    </Text>
+                    <Text style={styles.itemMeta}>
+                      {item.lotNumber ? `${t("lotLabel")} ${item.lotNumber} · ` : ""}
+                      {item.pricePerKg.toFixed(2)} €/kg
+                    </Text>
+                    <View style={styles.qtyRow}>
+                      <TextInput
+                        style={[styles.qtyInput, problem && styles.qtyInputError]}
+                        value={drafts[item.batchId] ?? String(item.quantityKg)}
+                        onChangeText={(text) => handleQuantity(item, text)}
+                        keyboardType="decimal-pad"
+                        editable={item.available}
+                        accessibilityLabel={`${t("quantity")} ${item.productName}`}
+                      />
+                      <Text style={styles.kg}>kg</Text>
+                      <Text style={styles.lineTotal}>
+                        {(item.quantityKg * item.pricePerKg).toFixed(2)} €
+                      </Text>
+                    </View>
+                    {problemText ? <Text style={styles.problem}>{problemText}</Text> : null}
+                  </View>
+                  <Pressable
+                    onPress={() => handleRemove(item)}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t("removeFromCart")}: ${item.productName}`}
+                  >
+                    <Ionicons name="trash-outline" size={22} color={uiTheme.colors.muted} />
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+
+        <PriceBreakdown productsTotal={productsTotal} pricing={pricing} parcels={parcels.length} />
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+        <Pressable
+          style={[styles.primaryBtn, (hasProblems || refreshing) && styles.disabled]}
+          onPress={handleCheckout}
+          disabled={refreshing}
+          accessibilityRole="button"
+        >
+          <Text style={styles.primaryBtnText}>{t("checkoutTitle")}</Text>
+        </Pressable>
+      </View>
+
+      <CheckoutModal
+        item={checkout}
+        pricing={pricing}
+        onClose={() => setCheckout(null)}
+        onConfirm={placeOrders}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: uiTheme.colors.background,
+  },
+  content: {
+    padding: 16,
+    gap: 14,
+  },
+  loader: {
+    marginBottom: 4,
+  },
+  empty: {
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 19,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  emptyHint: {
+    fontSize: 14,
+    color: uiTheme.colors.muted,
+    textAlign: "center",
+  },
+  card: {
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.card,
+    padding: 14,
+    gap: 4,
+  },
+  parcelHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: uiTheme.colors.outline,
+  },
+  parcelTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  parcelHint: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
+  },
+  flex: {
+    flex: 1,
+  },
+  itemRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingVertical: 10,
+  },
+  itemIcon: {
+    fontSize: 38,
+  },
+  itemName: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  itemMeta: {
+    fontSize: 13,
+    color: uiTheme.colors.muted,
+    marginTop: 1,
+  },
+  qtyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+  },
+  qtyInput: {
+    minWidth: 80,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 15,
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.surface,
+  },
+  qtyInputError: {
+    borderColor: "#dc2626",
+  },
+  kg: {
+    fontSize: 14,
+    color: uiTheme.colors.muted,
+  },
+  lineTotal: {
+    marginLeft: "auto",
+    fontSize: 15,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  problem: {
+    marginTop: 4,
+    fontSize: 13,
+    color: "#dc2626",
+  },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: uiTheme.colors.outline,
+    backgroundColor: uiTheme.colors.background,
+  },
+  primaryBtn: {
+    backgroundColor: uiTheme.colors.primary,
+    borderRadius: uiTheme.radius.pill,
+    paddingVertical: 15,
+    alignItems: "center",
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  primaryBtnText: {
+    color: "#ffffff",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  secondaryBtn: {
+    marginTop: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 22,
+    borderRadius: uiTheme.radius.pill,
+    backgroundColor: uiTheme.colors.primarySoft,
+  },
+  secondaryBtnText: {
+    color: uiTheme.colors.primary,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+});

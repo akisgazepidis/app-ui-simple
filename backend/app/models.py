@@ -168,6 +168,15 @@ class HarvestBatch(Base):
     bids: Mapped[list["Bid"]] = relationship(back_populates="batch")
     orders: Mapped[list["Order"]] = relationship(back_populates="batch")
 
+    # Shown with the lot so the buyer's cart can group lots by farmer.
+    @property
+    def farm_name(self) -> str | None:
+        return self.farm.name if self.farm else None
+
+    @property
+    def farmer_id(self) -> int | None:
+        return self.farm.owner_id if self.farm else None
+
 
 class Bid(Base):
     __tablename__ = "bids"
@@ -222,6 +231,11 @@ class Courier(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # The area this courier picks up from (same value as Farm.region, e.g.
+    # "Κορινθία"); orders from farms there are assigned to them.
+    region: Mapped[str | None] = mapped_column(String(100), index=True, nullable=True)
+    # Where farmers bring their orders: the farmer hands them over here.
+    address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -249,10 +263,13 @@ class Shipment(Base):
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False)
     tracking_token: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
     # Secret codes for the hand-over: the farmer shows the pickup code to the
-    # courier; the courier shows the delivery code to the buyer.
-    pickup_code: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
-    delivery_code: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
-    # The courier who picked it up.
+    # courier; the courier shows the delivery code to the buyer. Lots bought
+    # together from one farmer travel as one parcel: their shipments share
+    # both codes, so one scan moves them all.
+    pickup_code: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    delivery_code: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    # The courier of the farm's area (set when the order is placed), or,
+    # where the area has none, whoever picked it up.
     courier_id: Mapped[int | None] = mapped_column(ForeignKey("couriers.id"), index=True, nullable=True)
     status: Mapped[ShipmentStatus] = mapped_column(
         Enum(ShipmentStatus), default=ShipmentStatus.PENDING_DROPOFF, nullable=False
@@ -265,3 +282,35 @@ class Shipment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     order: Mapped["Order"] = relationship(back_populates="shipment")
+
+class PushToken(Base):
+    """An Expo push token of one of the user's phones (a user can have several)."""
+
+    __tablename__ = "push_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    token: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class PasswordReset(Base):
+    """A one-time code, sent by email, that lets the user choose a new password."""
+
+    __tablename__ = "password_resets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

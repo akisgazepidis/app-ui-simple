@@ -19,7 +19,13 @@ import {
   getCategoryForProduct,
   getProductsByCategory,
 } from "../../data/earthProducts";
-import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
+import { getCategoryEmoji } from "../../data/earthProductIcons";
+import {
+  gradeBackground,
+  PRODUCT_COVER_BACKGROUND,
+} from "../../components/QualityBadge";
+import { qualityLabel } from "../../utils/batchLabels";
+import CartButton from "../../components/CartButton";
 import { ProductIcon } from "../../components/ProductIcon";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, CatalogSearchItem } from "../../types";
@@ -77,6 +83,7 @@ interface CategoryHarvestsScreenProps {
   initialProduct?: string;
   onBack: () => void;
   onOpenSettings: () => void;
+  onOpenCart?: () => void;
   onSelectBatch: (batchId: number) => void;
   onSelectFarmer?: (farmerId: number, farmId?: number | null) => void;
   /** The signed-in user: their own profile and harvests are left out. */
@@ -89,6 +96,7 @@ export default function CategoryHarvestsScreen({
   initialProduct,
   onBack,
   onOpenSettings,
+  onOpenCart,
   onSelectBatch,
   onSelectFarmer,
   currentUserId,
@@ -294,14 +302,17 @@ export default function CategoryHarvestsScreen({
           {title}
         </Text>
 
-        <Pressable
-          style={styles.headerButton}
-          onPress={onOpenSettings}
-          accessibilityRole="button"
-          accessibilityLabel={t("settings")}
-        >
-          <Ionicons name="person-outline" size={22} color="#111827" />
-        </Pressable>
+        <View style={styles.headerRight}>
+          {onOpenCart ? <CartButton onPress={onOpenCart} /> : null}
+          <Pressable
+            style={styles.headerButton}
+            onPress={onOpenSettings}
+            accessibilityRole="button"
+            accessibilityLabel={t("settings")}
+          >
+            <Ionicons name="person-outline" size={22} color="#111827" />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
@@ -406,11 +417,15 @@ export default function CategoryHarvestsScreen({
                       <Text style={styles.gridMeta} numberOfLines={1}>
                         {farmer.region}
                       </Text>
-                      <Text style={styles.gridProducts} numberOfLines={1}>
-                        {farmer.products
-                          .map((product) => getProductEmoji(product))
-                          .join(" ")}
-                      </Text>
+                      <View style={styles.gridProducts}>
+                        {farmer.products.map((product) => (
+                          <ProductIcon
+                            key={product}
+                            name={product}
+                            style={styles.gridProductIcon}
+                          />
+                        ))}
+                      </View>
                     </View>
                   </Pressable>
                 ))}
@@ -434,31 +449,56 @@ export default function CategoryHarvestsScreen({
                     onPress={() => onSelectBatch(batch.id)}
                     accessibilityRole="button"
                   >
-                    <View style={[styles.gridCover, styles.gridCoverFallback]}>
+                    <View
+                      style={[
+                        styles.gridCover,
+                        styles.gridCoverFallback,
+                        { backgroundColor: PRODUCT_COVER_BACKGROUND },
+                      ]}
+                    >
                       <ProductIcon name={batch.product_name} style={styles.gridBatchIcon} />
-                      <Text style={styles.gridFarmBadge} numberOfLines={1}>
-                        {farmInfoById.get(batch.farm_id)?.farm_name ??
-                          `${t("farm")} #${batch.farm_id}`}
-                      </Text>
-                    </View>
-
-                    <View style={styles.gridInfo}>
-                      <Text style={styles.gridTitle} numberOfLines={1}>
-                        {batch.product_name}
-                      </Text>
-                      <Text style={styles.batchPrice} numberOfLines={1}>
-                        {t("priceFrom")}{" "}
+                      <Text style={styles.gridCoverPrice} numberOfLines={1}>
+                        {selectedProduct ? "" : `${t("priceFrom")} `}
                         {Number(batch.starting_price_per_kg ?? 0).toFixed(2)} €/kg
                       </Text>
-                      <Text style={styles.gridMeta} numberOfLines={1}>
-                        {batch.variety || "\u00A0"}
+                      <View style={styles.gridFarmBadgeWrap}>
+                        <Text style={styles.gridFarmBadge} numberOfLines={2}>
+                          {farmInfoById.get(batch.farm_id)?.farm_name ??
+                            `${t("farm")} #${batch.farm_id}`}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.gridInfo,
+                        { backgroundColor: gradeBackground(batch.quality_grade) },
+                      ]}
+                    >
+                      <Text style={[styles.gridTitle, styles.gridBatchTitle]} numberOfLines={1}>
+                        {batch.product_name}
                       </Text>
-                      <Text style={styles.gridMeta} numberOfLines={1}>
-                        {formatDate(batch.harvest_date) || "\u00A0"}
-                      </Text>
-                      <Text style={styles.gridMeta} numberOfLines={1}>
-                        {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
-                      </Text>
+                      <View style={styles.titleRow}>
+                        <Text
+                          style={[styles.gridMeta, styles.titleShrink, styles.gridVariety]}
+                          numberOfLines={1}
+                        >
+                          {batch.variety || "\u00A0"}
+                        </Text>
+                        {batch.quality_grade ? (
+                          <Text style={styles.gridQuality} numberOfLines={1}>
+                            {t("quality")}: {qualityLabel(batch.quality_grade)}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <View style={styles.titleRow}>
+                        <Text style={[styles.gridMeta, styles.titleShrink]} numberOfLines={1}>
+                          {formatDate(batch.harvest_date) || "\u00A0"}
+                        </Text>
+                        <Text style={styles.gridMeta} numberOfLines={1}>
+                          {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
+                        </Text>
+                      </View>
                     </View>
                   </Pressable>
                 ))}
@@ -492,8 +532,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  headerRight: {
+    width: 88,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 10,
+  },
   headerSide: {
-    minWidth: 40,
+    width: 88,
     marginLeft: -8,
     alignItems: "flex-start",
     justifyContent: "center",
@@ -609,11 +656,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
   },
-  batchPrice: {
-    color: uiTheme.colors.primary,
-    fontSize: 13,
-    fontWeight: "700",
-  },
   batchMeta: {
     color: uiTheme.colors.muted,
     fontSize: 12,
@@ -647,13 +689,36 @@ const styles = StyleSheet.create({
     fontSize: 56,
     lineHeight: 66,
   },
-  gridFarmBadge: {
+  gridBatchTitle: {
+    fontSize: 17,
+  },
+  gridVariety: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  gridQuality: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  gridCoverPrice: {
+    marginTop: 4,
+    paddingHorizontal: 8,
+    fontSize: 13,
+    fontWeight: "700",
+    color: uiTheme.colors.primary,
+  },
+  gridFarmBadgeWrap: {
     position: "absolute",
     top: 8,
+    left: 8,
     right: 8,
-    maxWidth: "80%",
+    alignItems: "flex-start",
+  },
+  gridFarmBadge: {
     overflow: "hidden",
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "700",
     color: "#15803d",
     backgroundColor: "#dcfce7",
@@ -666,6 +731,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+  titleShrink: {
+    flexShrink: 1,
+  },
   gridTitle: {
     fontSize: 15,
     fontWeight: "700",
@@ -676,7 +750,14 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.muted,
   },
   gridProducts: {
-    fontSize: 14,
-    marginTop: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    marginTop: 4,
+    overflow: "hidden",
+  },
+  gridProductIcon: {
+    fontSize: 18,
+    lineHeight: 22,
   },
 });

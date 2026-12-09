@@ -3,7 +3,8 @@ import { Modal, Pressable, StyleSheet, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { Text } from "./FixedText";
 import { useLanguage } from "../i18n/LanguageContext";
-import { getProductEmoji } from "../data/earthProductIcons";
+import { ProductIcon } from "./ProductIcon";
+import CourierPoint from "./CourierPoint";
 import type { FarmerSale } from "../types";
 import { uiTheme } from "../theme/uiTheme";
 
@@ -32,13 +33,20 @@ export default function PickupQrModal({ sale, onClose }: PickupQrModalProps) {
             </Pressable>
           </View>
 
-          <Text style={styles.product}>
-            {getProductEmoji(sale.product_name)} {sale.product_name}
-            {sale.variety ? ` · ${sale.variety}` : ""}
-          </Text>
+          <View style={styles.productRow}>
+            <ProductIcon name={sale.product_name} style={styles.productIcon} />
+            <Text style={styles.product}>
+              {sale.product_name}
+              {sale.variety ? ` · ${sale.variety}` : ""}
+            </Text>
+          </View>
           <Text style={styles.meta}>
             {Number(sale.quantity_kg)} kg • {sale.buyer_business_name || sale.buyer_name}
           </Text>
+
+          <View style={styles.point}>
+            <CourierPoint sale={sale} />
+          </View>
 
           <View style={styles.qrBox}>
             <QRCode value={sale.pickup_url} size={240} />
@@ -53,6 +61,19 @@ export default function PickupQrModal({ sale, onClose }: PickupQrModalProps) {
 }
 
 const styles = StyleSheet.create({
+  productRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+  },
+  productIcon: {
+    fontSize: 20,
+  },
+  point: {
+    alignSelf: "stretch",
+    marginTop: 16,
+  },
   container: {
     flex: 1,
     backgroundColor: uiTheme.colors.background,

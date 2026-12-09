@@ -8,12 +8,16 @@ import type { Pricing } from "../hooks/usePricing";
 interface PriceBreakdownProps {
   productsTotal: number;
   pricing: Pricing;
+  /** Parcels in the purchase (one per farmer); fees are charged per parcel. */
+  parcels?: number;
 }
 
 /** Products + shipping (+ fee, when there is one) = total, shown before buying. */
-export default function PriceBreakdown({ productsTotal, pricing }: PriceBreakdownProps) {
+export default function PriceBreakdown({ productsTotal, pricing, parcels = 1 }: PriceBreakdownProps) {
   const { t } = useLanguage();
-  const total = productsTotal + pricing.shippingAmount + pricing.commissionAmount;
+  const shipping = pricing.shippingAmount * parcels;
+  const commission = pricing.commissionAmount * parcels;
+  const total = productsTotal + shipping + commission;
 
   return (
     <View style={styles.box}>
@@ -22,13 +26,16 @@ export default function PriceBreakdown({ productsTotal, pricing }: PriceBreakdow
         <Text style={styles.value}>{productsTotal.toFixed(2)} €</Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>{t("shippingCost")}</Text>
-        <Text style={styles.value}>{pricing.shippingAmount.toFixed(2)} €</Text>
+        <Text style={styles.label}>
+          {t("shippingCost")}
+          {parcels > 1 ? ` (${parcels} ${t("parcelsWord")})` : ""}
+        </Text>
+        <Text style={styles.value}>{shipping.toFixed(2)} €</Text>
       </View>
-      {pricing.commissionAmount > 0 ? (
+      {commission > 0 ? (
         <View style={styles.row}>
           <Text style={styles.label}>{t("serviceFee")}</Text>
-          <Text style={styles.value}>{pricing.commissionAmount.toFixed(2)} €</Text>
+          <Text style={styles.value}>{commission.toFixed(2)} €</Text>
         </View>
       ) : null}
       <View style={[styles.row, styles.totalRow]}>

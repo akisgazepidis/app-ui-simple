@@ -7,12 +7,14 @@ import type { TranslationKey } from "../i18n/LanguageContext";
  * True when what is left of a harvest is smaller than its minimum order.
  * Such a leftover can only be bought whole, or it could never be sold.
  */
-export function isLeftoverBatch(batch: Batch): boolean {
+type Stock = Pick<Batch, "remaining_quantity_kg" | "min_order_kg">;
+
+export function isLeftoverBatch(batch: Stock): boolean {
   return Number(batch.remaining_quantity_kg) < Number(batch.min_order_kg);
 }
 
 /** The quantity to pre-fill in the purchase form. */
-export function defaultPurchaseQuantity(batch: Batch): number {
+export function defaultPurchaseQuantity(batch: Stock): number {
   return isLeftoverBatch(batch)
     ? Number(batch.remaining_quantity_kg)
     : Number(batch.min_order_kg);
@@ -26,7 +28,7 @@ export type PurchaseQuantityError =
 
 /** Returns null when the quantity can be bought, otherwise why not. */
 export function checkPurchaseQuantity(
-  batch: Batch,
+  batch: Stock,
   quantity: number
 ): PurchaseQuantityError | null {
   const remaining = Number(batch.remaining_quantity_kg);

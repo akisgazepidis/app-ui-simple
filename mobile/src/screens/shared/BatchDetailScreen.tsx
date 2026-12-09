@@ -7,14 +7,16 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { lotLabel, packagingLabel, qualityLabel } from "../../utils/batchLabels";
-import PriceBreakdown from "../../components/PriceBreakdown";
-import { usePricing } from "../../hooks/usePricing";
+import { packagingLabel, qualityLabel } from "../../utils/batchLabels";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import { Text, TextInput } from "../../components/FixedText";
-import { api, type DeliveryDetails } from "../../api/client";
-import CheckoutModal, { type CheckoutItem } from "../../components/CheckoutModal";
+import { api } from "../../api/client";
+import { ProductIcon } from "../../components/ProductIcon";
+import { formatDate } from "../../utils/date";
+import { Ionicons } from "@expo/vector-icons";
+import { useCart } from "../../cart/CartContext";
+import { useToast } from "../../components/Toast";
 import type { Batch } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
@@ -27,22 +29,20 @@ import {
 
 interface BatchDetailScreenProps {
   batchId: number;
-  onPurchaseSuccess: () => void;
+  /** After adding to the cart: back to where the buyer came from. */
+  onAdded: () => void;
 }
 
 export default function BatchDetailScreen({
   batchId,
-  onPurchaseSuccess,
+  onAdded,
 }: BatchDetailScreenProps) {
   const { t } = useLanguage();
-  const pricing = usePricing();
+  const { addItem } = useCart();
+  const showToast = useToast();
 
   const [batch, setBatch] = useState<Batch | null>(null);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [checkout, setCheckout] = useState<
-    (CheckoutItem & { batchId: number }) | null
-  >(null);
   const [quantityKg, setQuantityKg] = useState("");
 
   useEffect(() => {
@@ -61,50 +61,28 @@ export default function BatchDetailScreen({
     void loadBatch();
   }, [batchId, t]);
 
-  const handleBuy = () => {
-    if (!batch) return;
-
+  /** The typed quantity, or null (after explaining why) if it can't be bought. */
+  const validQuantity = (): number | null => {
+    if (!batch) return null;
     const quantity = parseFloat(quantityKg);
-
     const quantityError = checkPurchaseQuantity(batch, quantity);
     if (quantityError) {
       const { title, message } = describePurchaseQuantityError(quantityError, t);
       Alert.alert(title, message);
-      return;
+      return null;
     }
-
-    const productsTotal = quantity * Number(batch.starting_price_per_kg);
-
-    setCheckout({
-      batchId: batch.id,
-      productName: batch.product_name,
-      variety: batch.variety,
-      quantityKg: quantity,
-      productsTotal,
-    });
+    return quantity;
   };
 
-  const placeOrder = async (delivery: DeliveryDetails) => {
-    if (!checkout) return;
-    setSubmitting(true);
-
-    try {
-      const order = await api.createOrder(checkout.batchId, {
-        quantity_kg: checkout.quantityKg,
-        delivery,
-      });
-      setCheckout(null);
-
-      Alert.alert(
-        t("success"),
-        `${t("purchaseSuccess")} ${Number(order.total_amount).toFixed(2)} €`,
-        [{ text: t("ok"), onPress: onPurchaseSuccess }]
-      );
-    } catch (err: any) {
-      Alert.alert(t("error"), err?.message || t("purchaseFailed"));
-    } finally {
-      setSubmitting(false);
-    }
+  const handleAddToCart = () => {
+    const quantity = validQuantity();
+    if (!batch || quantity === null) return;
+    const existed = addItem(batch, quantity);
+    showToast(
+      existed ? t("updatedInCartTitle") : t("addedToCartTitle"),
+      `${batch.product_name}${batch.variety ? ` · ${batch.variety}` : ""} — ${quantity} kg`
+    );
+    onAdded();
   };
 
   if (loading) {
@@ -130,16 +108,74 @@ export default function BatchDetailScreen({
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} {...KEYBOARD_SCROLL_PROPS}>
         <View style={styles.card}>
-          <Text style={styles.title}>{batch.product_name}</Text>
+          <View style={styles.productHeader}>
+            <ProductIcon name={batch.product_name} style={styles.productIcon} />
+            <View style={styles.productHeaderText}>
+              <Text style={styles.title}>{batch.product_name}</Text>
+              {batch.variety ? (
+                <Text style={styles.subtitle}>
+                  {t("variety")}: {batch.variety}
+                </Text>
+              ) : null}
+            </View>
+          </View>
 
-          {lotLabel(batch, t) ? (
-            <Text style={styles.subtitle}>{lotLabel(batch, t)}</Text>
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>
+              {Number(batch.starting_price_per_kg ?? 0).toFixed(2)} €/kg
+            </Text>
+            <Text style={styles.subtitle}>
+              {t("available")}: {batch.remaining_quantity_kg} kg
+            </Text>
+          </View>
+
+          <Text style={styles.inputLabel}>{t("quantity")} (kg)</Text>
+          <TextInput
+            style={styles.input}
+            value={quantityKg}
+            onChangeText={(text) => setQuantityKg(sanitizeDecimalInput(text))}
+            keyboardType="decimal-pad"
+            placeholder={`${t("minimum")} ${defaultPurchaseQuantity(batch)} kg`}
+          />
+
+          <View style={styles.subtotalRow}>
+            <Text style={styles.subtotalLabel}>{t("productsTotal")}</Text>
+            <Text style={styles.subtotalValue}>{totalAmount.toFixed(2)} €</Text>
+          </View>
+          <Text style={styles.shippingHint}>{t("shippingAtCart")}</Text>
+
+          <Pressable
+            style={styles.primaryBtn}
+            onPress={handleAddToCart}
+            accessibilityRole="button"
+          >
+            <Ionicons name="cart-outline" size={19} color="#ffffff" />
+            <Text style={styles.primaryBtnText}>{t("addToCart")}</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>{t("batchDetailsSection")}</Text>
+
+          {batch.lot_number ? (
+            <View style={styles.infoRow}>
+              <Text style={styles.label}>{t("lotLabel")}:</Text>
+              <Text style={styles.value}>{batch.lot_number}</Text>
+            </View>
           ) : null}
 
-          {batch.variety ? (
-            <Text style={styles.subtitle}>
-              {t("variety")}: {batch.variety}
-            </Text>
+          {batch.season_label ? (
+            <View style={styles.infoRow}>
+              <Text style={styles.label}>{t("seasonLabel")}:</Text>
+              <Text style={styles.value}>{batch.season_label}</Text>
+            </View>
+          ) : null}
+
+          {batch.harvest_date ? (
+            <View style={styles.infoRow}>
+              <Text style={styles.label}>{t("harvestDateLabel")}:</Text>
+              <Text style={styles.value}>{formatDate(batch.harvest_date)}</Text>
+            </View>
           ) : null}
 
           <View style={styles.infoRow}>
@@ -179,40 +215,7 @@ export default function BatchDetailScreen({
             </View>
           ) : null}
         </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>{t("buyNow")}</Text>
-
-          <Text style={styles.inputLabel}>{t("quantity")} (kg)</Text>
-          <TextInput
-            style={styles.input}
-            value={quantityKg}
-            onChangeText={(text) => setQuantityKg(sanitizeDecimalInput(text))}
-            keyboardType="decimal-pad"
-            placeholder={`${t("minimum")} ${defaultPurchaseQuantity(batch)} kg`}
-          />
-
-          <PriceBreakdown productsTotal={totalAmount} pricing={pricing} />
-
-          <Pressable
-            style={[styles.primaryBtn, submitting && styles.btnDisabled]}
-            onPress={handleBuy}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryBtnText}>{t("buyNow")}</Text>
-            )}
-          </Pressable>
-        </View>
       </ScrollView>
-      <CheckoutModal
-        item={checkout}
-        pricing={pricing}
-        onClose={() => setCheckout(null)}
-        onConfirm={placeOrder}
-      />
     </View>
   );
 }
@@ -237,6 +240,28 @@ const styles = StyleSheet.create({
     borderRadius: uiTheme.radius.card,
     padding: 16,
     gap: 10,
+  },
+  productHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  productIcon: {
+    fontSize: 46,
+  },
+  productHeaderText: {
+    flex: 1,
+    gap: 2,
+  },
+  priceRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+  },
+  price: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: uiTheme.colors.primary,
   },
   title: {
     fontSize: 22,
@@ -286,11 +311,36 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.surface,
   },
   primaryBtn: {
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "center",
     backgroundColor: uiTheme.colors.primary,
     paddingVertical: 14,
     borderRadius: uiTheme.radius.control,
     alignItems: "center",
     marginTop: 8,
+  },
+  subtotalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 6,
+    padding: 12,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.primarySoft,
+  },
+  subtotalLabel: {
+    fontSize: 15,
+    color: uiTheme.colors.text,
+  },
+  subtotalValue: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: uiTheme.colors.text,
+  },
+  shippingHint: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
   },
   btnDisabled: {
     opacity: 0.6,

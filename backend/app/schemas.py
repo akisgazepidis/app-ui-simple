@@ -185,6 +185,8 @@ class BatchResponse(BaseModel):
     lot_number: int | None = None
     # "2026" or "2026-27"; none for products harvested all year.
     season_label: str | None = None
+    farm_name: str | None = None
+    farmer_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -250,6 +252,18 @@ class OrderCreate(BaseModel):
     delivery: DeliveryDetails
 
 
+class CartLine(BaseModel):
+    batch_id: int
+    quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+
+
+class CartCheckout(BaseModel):
+    """The whole cart, bought at once: one parcel (and one shipping fee) per farmer."""
+
+    items: list[CartLine] = Field(min_length=1, max_length=50)
+    delivery: DeliveryDetails
+
+
 class OrderResponse(BaseModel):
     id: int
     batch_id: int
@@ -286,3 +300,34 @@ class FarmerSaleResponse(OrderListItem):
     buyer_business_name: str | None = None
     # The link the courier's QR opens; only while the order awaits pickup.
     pickup_url: str | None = None
+    # Where the farmer takes the order: the courier of the farm's area.
+    courier_name: str | None = None
+    courier_phone: str | None = None
+    courier_address: str | None = None
+
+
+class PushTokenIn(BaseModel):
+    """The Expo push token of the phone the app runs on."""
+
+    token: str = Field(min_length=10, max_length=255)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class AccountDelete(BaseModel):
+    """The password again, so a phone left unlocked cannot delete the account."""
+
+    password: str = Field(min_length=1, max_length=128)

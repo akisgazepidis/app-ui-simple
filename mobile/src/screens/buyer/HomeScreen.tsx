@@ -20,6 +20,7 @@ import {
   EarthCategory,
 } from "../../data/earthProductCategories";
 import { getCategoryEmoji } from "../../data/earthProductIcons";
+import CartButton from "../../components/CartButton";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
 import type { Batch, CatalogSearchItem, FarmerProfile, User } from "../../types";
@@ -42,6 +43,7 @@ interface BuyerCatalogScreenProps {
   onOpenProfile?: () => void;
   onLogout: () => void | Promise<void>;
   onActivateFarmer?: () => void;
+  onOpenCart?: () => void;
   /** Given only to farmers: shows the buyer/farmer switch. */
   mode?: AppMode;
   onChangeMode?: (mode: AppMode) => void;
@@ -87,6 +89,7 @@ export default function BuyerCatalogScreen({
   onSelectFarmer,
   onLogout,
   onActivateFarmer,
+  onOpenCart,
   mode,
   onChangeMode,
   onSelectCategory,
@@ -353,14 +356,17 @@ export default function BuyerCatalogScreen({
         ) : (
           <View />
         )}
-        <Pressable
-          style={styles.accountIconBtn}
-          onPress={handleAccountPress}
-          accessibilityLabel={t("settings")}
-          hitSlop={8}
-        >
-          <Ionicons name="person-outline" size={20} color={uiTheme.colors.primary} />
-        </Pressable>
+        <View style={styles.topActions}>
+          {onOpenCart ? <CartButton onPress={onOpenCart} /> : null}
+          <Pressable
+            style={styles.accountIconBtn}
+            onPress={handleAccountPress}
+            accessibilityLabel={t("settings")}
+            hitSlop={8}
+          >
+            <Ionicons name="person-outline" size={20} color={uiTheme.colors.primary} />
+          </Pressable>
+        </View>
       </View>
 
       {!user.farmer_enabled && onActivateFarmer && (
@@ -808,6 +814,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 6,
+  },
+  topActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   topActionRow: {
     flexDirection: "row",

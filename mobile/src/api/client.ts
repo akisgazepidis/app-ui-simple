@@ -5,6 +5,7 @@ import type {
   FarmerSale,
   Order,
   Product,
+  User,
 } from "../types";
 import { File as ExpoFile } from "expo-file-system";
 
@@ -56,6 +57,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new Error(errBody || `Request failed (${res.status})`);
   }
 
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -123,11 +125,59 @@ export const api = {
   },
 
   /** Buy directly from a harvest. The purchase is final. */
-  createOrder: async (
-    batchId: number,
-    payload: { quantity_kg: number; delivery: DeliveryDetails }
-  ) => {
-    return request<Order>(`/batches/${batchId}/orders`, {
+  /** The whole cart at once: every lot is bought, or none is. */
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    await request<void>("/profile/me/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+  },
+
+  /** Emails a 6-digit code (the answer is the same if there is no such account). */
+  requestPasswordReset: async (email: string) => {
+    await request<void>("/auth/password-reset/request", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  /** A right code sets the new password and signs the user in. */
+  confirmPasswordReset: async (email: string, code: string, newPassword: string) => {
+    const data = await request<{ access_token: string; user: User }>(
+      "/auth/password-reset/confirm",
+      { method: "POST", body: JSON.stringify({ email, code, new_password: newPassword }) }
+    );
+    await setToken(data.access_token);
+    return data;
+  },
+
+  deleteAccount: async (password: string) => {
+    await request<void>("/profile/me/delete", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    });
+  },
+
+  /** This phone gets the signed-in user's notifications. */
+  registerPushToken: async (token: string) => {
+    await request<void>("/profile/me/push-tokens", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+
+  removePushToken: async (token: string) => {
+    await request<void>("/profile/me/push-tokens/remove", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+
+  checkoutCart: async (payload: {
+    items: { batch_id: number; quantity_kg: number }[];
+    delivery: DeliveryDetails;
+  }) => {
+    return request<Order[]>("/orders/checkout", {
       method: "POST",
       body: JSON.stringify(payload),
     });

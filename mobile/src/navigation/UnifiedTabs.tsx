@@ -32,6 +32,7 @@ interface UnifiedTabsProps {
   onSelectFarmer: (farmerId: number, farmId?: number | null) => void;
   onOpenProfile: () => void;
   onLogout: () => Promise<void> | void;
+  onOpenCart: () => void;
   onNavigateAddProduct: (params: {
     farms: Farm[];
     initialFarmId: number;
@@ -42,7 +43,7 @@ interface UnifiedTabsProps {
   }) => void;
   onEditBatch?: (batch: Batch) => void;
   onActivateFarmer?: () => void;
-  initialTab?: "harvests" | "my-orders" | "farm";
+  initialTab?: "harvests" | "my-orders" | "farm" | "sales";
   initialTabRequestId?: number;
   // Farm to scroll to when the farm tab is opened from another screen.
   initialFarmId?: number | null;
@@ -57,6 +58,7 @@ export default function UnifiedTabs({
   onSelectFarmer,
   onOpenProfile,
   onLogout,
+  onOpenCart,
   onNavigateAddProduct,
   onNavigateAddBatch,
   onEditBatch,
@@ -230,6 +232,7 @@ export default function UnifiedTabs({
             initialProduct={selectedHarvestProduct ?? undefined}
             onBack={closeResults}
             onOpenSettings={onOpenProfile}
+            onOpenCart={onOpenCart}
             onSelectBatch={onSelectBatch}
             onSelectFarmer={onSelectFarmer}
             currentUserId={user.id}
@@ -242,6 +245,7 @@ export default function UnifiedTabs({
             onSelectBatch={onSelectBatch}
             onOpenProfile={onOpenProfile}
             onLogout={onLogout}
+            onOpenCart={onOpenCart}
             onActivateFarmer={onActivateFarmer}
             onSelectCategory={setSelectedCategory}
             onSubmitSearch={setSearchQuery}

@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import ALGORITHM, SECRET_KEY, verify_password
 from app.db import get_db
-from app.models import Courier, Farm, HarvestBatch, Order, OrderStatus, Shipment, ShipmentStatus
+from app.models import Courier, Farm, HarvestBatch, Order, OrderStatus, Shipment, ShipmentStatus, User
 
 router = APIRouter(include_in_schema=False)
 
@@ -267,15 +267,45 @@ def _recipient(order: Order) -> str:
 </div>"""
 
 
-def _summary(shipment, order, batch, farm, with_recipient: bool) -> str:
-    stage, css = _stage(shipment, order)
+def _parcel_stage(rows) -> tuple[str, str]:
+    """The parcel's stage: its lots move together, so the first open one tells."""
+    open_rows = [r for r in rows if r[1].status not in CLOSED_ORDERS]
+    shipment, order = (open_rows or rows)[0][:2]
+    return _stage(shipment, order)
+
+
+def _products_html(rows) -> str:
+    return "".join(f"<div class='title'>{_e(_product(batch, order))}</div>" for _s, order, batch, _f in rows)
+
+
+def _expected_from(farm: Farm, farmer: User | None) -> str:
+    """Who is bringing the order: the farm, its area, and how to reach the farmer."""
+    phone = re.sub(r"[^0-9+]", "", (farmer.phone if farmer else "") or "")
+    call = f'<div class="actions"><a class="btn secondary" href="tel:{_e(phone)}">📞 Κλήση παραγωγού</a></div>' if phone else ""
+    who = f"<div class='muted'>{_e(farmer.full_name)}</div>" if farmer else ""
+    place = ", ".join(p for p in [farm.municipality, farm.region] if p)
+    return f"""
+<div class="recipient">
+  <div><strong>Από: {_e(farm.name)}</strong></div>
+  {f"<div>{_e(place)}</div>" if place else ""}
+  {who}
+  {call}
+</div>"""
+
+
+def _summary(rows, with_recipient: bool) -> str:
+    """One parcel: every lot in it, where from, and (for its courier) where to."""
+    shipment, order, _batch, farm = rows[0]
+    stage, css = _parcel_stage(rows)
     region = f" · {_e(farm.region)}" if farm.region else ""
     recipient = _recipient(order) if with_recipient else ""
+    count = f"<div class='muted'>{len(rows)} προϊόντα στην ίδια αποστολή</div>" if len(rows) > 1 else ""
     return f"""
 <div class="card">
-  <div class="row"><span class="title">{_e(_product(batch, order))}</span><span class="badge {css}">{_e(stage)}</span></div>
+  <div class="row"><span class="muted">Αποστολή {_e(shipment.tracking_token)}</span><span class="badge {css}">{_e(stage)}</span></div>
+  {_products_html(rows)}
+  {count}
   <div class="muted">Από: {_e(farm.name)}{region}</div>
-  <div class="muted">Αποστολή {_e(shipment.tracking_token)}</div>
   {recipient}
 </div>"""
 
@@ -286,14 +316,29 @@ def _shipments_query():
         .join(Order, Order.id == Shipment.order_id)
         .join(HarvestBatch, HarvestBatch.id == Order.batch_id)
         .join(Farm, Farm.id == HarvestBatch.farm_id)
+        .order_by(Shipment.id)
     )
 
 
 def _load_by_pickup(db: Session, pickup_code: str, lock: bool = False):
+    """Every shipment in the parcel with this pickup code (oldest first)."""
     query = _shipments_query().where(Shipment.pickup_code == pickup_code)
     if lock:
         query = query.with_for_update(of=[Shipment, Order])
-    return db.execute(query).first()
+    return db.execute(query).all()
+
+
+def _may_pick_up(rows, courier: Courier) -> bool:
+    """Orders go to the courier of the farm's area; unassigned ones to anyone."""
+    return all(r[0].courier_id in (None, courier.id) for r in rows)
+
+
+def _parcels(rows) -> list[list]:
+    """Group shipment rows into parcels (same pickup code), keeping their order."""
+    groups: dict[str, list] = {}
+    for row in rows:
+        groups.setdefault(row[0].pickup_code or f"#{row[0].id}", []).append(row)
+    return list(groups.values())
 
 
 def _not_found(courier: Courier | None = None) -> HTMLResponse:
@@ -384,26 +429,53 @@ def my_deliveries(request: Request, db: Session = Depends(get_db)):
     rows = db.execute(
         _shipments_query()
         .where(Shipment.courier_id == courier.id)
+        .order_by(None)
         .order_by(Shipment.dropoff_scanned_at.desc().nulls_last(), Shipment.id.desc())
     ).all()
+    parcels = _parcels(rows)
 
-    active = [r for r in rows if r[0].status in IN_TRANSIT and r[1].status not in CLOSED_ORDERS]
+    def is_active(parcel) -> bool:
+        return any(s.status in IN_TRANSIT and o.status not in CLOSED_ORDERS for s, o, _b, _f in parcel)
+
+    def is_to_pick_up(parcel) -> bool:
+        return any(
+            s.status == ShipmentStatus.PENDING_DROPOFF and o.status not in CLOSED_ORDERS
+            for s, o, _b, _f in parcel
+        )
+
+    to_pick_up = sorted((p for p in parcels if is_to_pick_up(p)), key=lambda p: p[0][0].id)
+    active = [p for p in parcels if is_active(p)]
     done = sorted(
-        (r for r in rows if r[0].status == ShipmentStatus.ACCEPTED),
-        key=lambda r: r[0].delivery_scanned_at or r[0].dropoff_scanned_at or datetime.min.replace(tzinfo=timezone.utc),
+        (p for p in parcels if not is_active(p) and any(r[0].status == ShipmentStatus.ACCEPTED for r in p)),
+        key=lambda p: p[0][0].delivery_scanned_at or p[0][0].dropoff_scanned_at or datetime.min.replace(tzinfo=timezone.utc),
         reverse=True,
     )[:20]
 
     active_html = "".join(
         f"""
 <div class="card">
-  <div class="title">{_e(_product(batch, order))}</div>
-  <div class="muted">Από: {_e(farm.name)}</div>
-  {_recipient(order)}
-  <div class="actions"><a class="btn" href="/courier/shipments/{shipment.id}">QR παράδοσης</a></div>
+  {_products_html(parcel)}
+  <div class="muted">Από: {_e(parcel[0][3].name)}</div>
+  {_recipient(parcel[0][1])}
+  <div class="actions"><a class="btn" href="/courier/shipments/{parcel[0][0].id}">QR παράδοσης</a></div>
 </div>"""
-        for shipment, order, batch, farm in active
-    ) or "<div class='card muted'>Δεν έχεις δέματα σε μεταφορά.</div>"
+        for parcel in active
+    ) or "<div class='card muted'>Δεν έχεις αποστολές σε μεταφορά.</div>"
+
+    farmers = {
+        user.id: user
+        for user in db.execute(
+            select(User).where(User.id.in_({p[0][3].owner_id for p in to_pick_up} or {0}))
+        ).scalars()
+    }
+    pickup_html = "".join(
+        f"""
+<div class="card">
+  {_products_html(parcel)}
+  {_expected_from(parcel[0][3], farmers.get(parcel[0][3].owner_id))}
+</div>"""
+        for parcel in to_pick_up
+    ) or "<div class='card muted'>Δεν περιμένεις παραδόσεις από παραγωγούς αυτή τη στιγμή.</div>"
 
     def done_line(shipment: Shipment, order: Order) -> str:
         parts = [order.delivery_name or ""]
@@ -414,16 +486,22 @@ def my_deliveries(request: Request, db: Session = Depends(get_db)):
     done_html = "".join(
         f"""
 <div class="card">
-  <div class="row"><span class="title">{_e(_product(batch, order))}</span><span class="badge done">Ολοκληρώθηκε</span></div>
-  <div class="muted">{done_line(shipment, order)}</div>
+  <div class="row"><span class="muted">{done_line(parcel[0][0], parcel[0][1])}</span><span class="badge done">Ολοκληρώθηκε</span></div>
+  {_products_html(parcel)}
 </div>"""
-        for shipment, order, batch, farm in done
+        for parcel in done
     )
 
     first_name = courier.full_name.split()[0] if courier.full_name.strip() else ""
+    area = f"<p class='muted'>Περιοχή: <strong>{_e(courier.region)}</strong></p>" if courier.region else ""
+    point = f"<p class='muted'>Σημείο παραλαβής: {_e(courier.address)}</p>" if courier.address else ""
     body = f"""
 <h1>Γεια σου, {_e(first_name)}</h1>
-<p class="muted">Για νέα παραλαβή, σάρωσε το QR του παραγωγού με την κάμερα του κινητού.</p>
+{area}
+{point}
+<p class="muted">Οι παραγωγοί φέρνουν τα προϊόντα στο σημείο σου. Όταν τα παραλάβεις, σάρωσε το QR του παραγωγού με την κάμερα του κινητού.</p>
+<h2>Αναμένονται από παραγωγούς ({len(to_pick_up)})</h2>
+{pickup_html}
 <h2>Σε μεταφορά ({len(active)})</h2>
 {active_html}
 {('<h2>Ολοκληρωμένες</h2>' + done_html) if done_html else ''}"""
@@ -436,25 +514,37 @@ def delivery_qr(shipment_id: int, request: Request, db: Session = Depends(get_db
     if not courier:
         return RedirectResponse("/courier/login", status_code=303)
 
-    row = db.execute(
+    first = db.execute(
         _shipments_query().where(Shipment.id == shipment_id, Shipment.courier_id == courier.id)
     ).first()
-    if not row:
+    if not first:
         return _not_found(courier)
 
-    shipment, order, batch, farm = row
-    if shipment.status == ShipmentStatus.ACCEPTED:
-        extra = "<div class='notice'>Ο παραλήπτης επιβεβαίωσε την παράδοση.</div>"
-    elif shipment.status in IN_TRANSIT and order.status not in CLOSED_ORDERS:
+    shipment = first[0]
+    rows = db.execute(
+        _shipments_query().where(
+            Shipment.pickup_code == shipment.pickup_code, Shipment.courier_id == courier.id
+        )
+    ).all() if shipment.pickup_code else [first]
+
+    in_transit = any(s.status in IN_TRANSIT and o.status not in CLOSED_ORDERS for s, o, _b, _f in rows)
+    if in_transit:
         extra = f"""
 <div class="card">
   <p>Δείξε αυτό το QR στον παραλήπτη. Το σαρώνει από την εφαρμογή και η αγορά ολοκληρώνεται.</p>
   <div class="qr">{_qr_svg(DELIVERY_QR_PREFIX + shipment.delivery_code)}</div>
 </div>"""
+    elif any(s.status == ShipmentStatus.ACCEPTED for s, _o, _b, _f in rows):
+        extra = "<div class='notice'>Ο παραλήπτης επιβεβαίωσε την παράδοση.</div>"
+    elif any(s.status == ShipmentStatus.PENDING_DROPOFF and o.status not in CLOSED_ORDERS for s, o, _b, _f in rows):
+        extra = (
+            "<div class='card'><p>Ο παραγωγός δεν την έχει φέρει ακόμα. Σάρωσε το QR του "
+            "παραγωγού όταν σου παραδώσει τα προϊόντα.</p></div>"
+        )
     else:
         extra = "<div class='card'><p>Αυτή η αποστολή δεν μπορεί να παραδοθεί.</p></div>"
 
-    body = f"<h1>QR παράδοσης</h1>{_summary(shipment, order, batch, farm, with_recipient=True)}{extra}"
+    body = f"<h1>QR παράδοσης</h1>{_summary(rows, with_recipient=True)}{extra}"
     return _page("QR παράδοσης", body, courier)
 
 
@@ -463,31 +553,38 @@ def delivery_qr(shipment_id: int, request: Request, db: Session = Depends(get_db
 @router.get("/c/{pickup_code}", response_class=HTMLResponse)
 def pickup_page(pickup_code: str, request: Request, db: Session = Depends(get_db)):
     courier = _current_courier(request, db)
-    row = _load_by_pickup(db, pickup_code)
-    if not row:
+    rows = _load_by_pickup(db, pickup_code)
+    if not rows:
         return _not_found(courier)
-    shipment, order, batch, farm = row
 
-    if courier is not None and shipment.courier_id == courier.id:
-        return RedirectResponse(f"/courier/shipments/{shipment.id}", status_code=303)
+    open_rows = [r for r in rows if r[1].status not in CLOSED_ORDERS]
+    pending = [r for r in open_rows if r[0].status == ShipmentStatus.PENDING_DROPOFF]
 
-    if order.status in CLOSED_ORDERS:
+    # Already picked up by this courier: straight to the delivery QR.
+    if courier is not None and not pending and any(r[0].courier_id == courier.id for r in rows):
+        mine = next(r for r in rows if r[0].courier_id == courier.id)
+        return RedirectResponse(f"/courier/shipments/{mine[0].id}", status_code=303)
+
+    if not open_rows:
         action = "<div class='card'><p>Αυτή η αποστολή δεν μπορεί να προχωρήσει.</p></div>"
-    elif shipment.status == ShipmentStatus.PENDING_DROPOFF:
-        if courier:
-            action = """
+    elif pending:
+        if courier and not _may_pick_up(pending, courier):
+            action = "<div class='card'><p>Αυτή η αποστολή έχει ανατεθεί σε άλλον διανομέα.</p></div>"
+        elif courier:
+            what = "τα προϊόντα" if len(open_rows) > 1 else "τη σοδειά"
+            action = f"""
 <form method="post" class="card">
-  <p>Επιβεβαίωσε ότι παρέλαβες τη σοδειά από τον παραγωγό.</p>
+  <p>Επιβεβαίωσε ότι ο παραγωγός σού παρέδωσε {what}.</p>
   <button class="btn" type="submit">Παρέλαβα</button>
 </form>"""
         else:
             action = "<p>Συνδέσου ως διανομέας για να καταχωρήσεις την παραλαβή.</p>" + _login_form(f"/c/{pickup_code}")
-    elif shipment.status == ShipmentStatus.ACCEPTED:
+    elif all(r[0].status == ShipmentStatus.ACCEPTED for r in open_rows):
         action = "<div class='notice'>Η παράδοση έχει ολοκληρωθεί.</div>"
     else:
-        action = "<div class='card'><p>Αυτό το δέμα το έχει ήδη παραλάβει άλλος διανομέας.</p></div>"
+        action = "<div class='card'><p>Αυτή την αποστολή την έχει ήδη παραλάβει άλλος διανομέας.</p></div>"
 
-    body = f"<h1>Παραλαβή αποστολής</h1>{_summary(shipment, order, batch, farm, with_recipient=False)}{action}"
+    body = f"<h1>Παραλαβή αποστολής</h1>{_summary(rows, with_recipient=False)}{action}"
     return _page("Παραλαβή αποστολής", body, courier)
 
 
@@ -500,20 +597,29 @@ def pickup(pickup_code: str, request: Request, db: Session = Depends(get_db)):
     if not courier:
         return RedirectResponse(f"/courier/login?next=/c/{quote(pickup_code)}", status_code=303)
 
-    row = _load_by_pickup(db, pickup_code, lock=True)
-    if not row:
+    rows = _load_by_pickup(db, pickup_code, lock=True)
+    if not rows:
         db.rollback()
         return _not_found(courier)
 
-    shipment, order, _batch, _farm = row
-    if shipment.status == ShipmentStatus.PENDING_DROPOFF and order.status not in CLOSED_ORDERS:
-        shipment.status = ShipmentStatus.DROPPED_OFF
-        shipment.dropoff_scanned_at = datetime.now(timezone.utc)
-        shipment.courier_id = courier.id
-        if order.status == OrderStatus.ESCROW_LOCKED:
-            order.status = OrderStatus.IN_TRANSIT
+    # The whole parcel is handed over at once.
+    picked = [
+        (shipment, order)
+        for shipment, order, _batch, _farm in rows
+        if shipment.status == ShipmentStatus.PENDING_DROPOFF
+        and order.status not in CLOSED_ORDERS
+        and shipment.courier_id in (None, courier.id)
+    ]
+    if picked:
+        now = datetime.now(timezone.utc)
+        for shipment, order in picked:
+            shipment.status = ShipmentStatus.DROPPED_OFF
+            shipment.dropoff_scanned_at = now
+            shipment.courier_id = courier.id
+            if order.status == OrderStatus.ESCROW_LOCKED:
+                order.status = OrderStatus.IN_TRANSIT
         db.commit()
-        logger.info("Courier {} picked up shipment {}", courier.id, shipment.id)
+        logger.info("Courier {} picked up shipments {}", courier.id, [s.id for s, _ in picked])
     else:
         db.rollback()
 

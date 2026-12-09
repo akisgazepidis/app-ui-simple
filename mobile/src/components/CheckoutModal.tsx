@@ -12,16 +12,27 @@ import { Text, TextInput } from "./FixedText";
 import PriceBreakdown from "./PriceBreakdown";
 import { api, type DeliveryDetails } from "../api/client";
 import { useLanguage } from "../i18n/LanguageContext";
-import { getProductEmoji } from "../data/earthProductIcons";
+import { ProductIcon } from "./ProductIcon";
 import type { Pricing } from "../hooks/usePricing";
 import { KEYBOARD_SCROLL_PROPS } from "../utils/keyboard";
 import { uiTheme } from "../theme/uiTheme";
 
+export interface CheckoutLine {
+  productName: string;
+  variety?: string | null;
+  quantityKg: number;
+}
+
+/** What is being bought: one lot ("Buy now") or the whole cart (`lines`). */
 export interface CheckoutItem {
   productName: string;
   variety?: string | null;
   quantityKg: number;
   productsTotal: number;
+  /** Every product, when buying the cart. */
+  lines?: CheckoutLine[];
+  /** Parcels (one per farmer); shipping is charged per parcel. */
+  parcels?: number;
 }
 
 interface CheckoutModalProps {
@@ -109,8 +120,9 @@ export default function CheckoutModal({
     }
   };
 
+  const parcels = item?.parcels ?? 1;
   const total = item
-    ? item.productsTotal + pricing.shippingAmount + pricing.commissionAmount
+    ? item.productsTotal + (pricing.shippingAmount + pricing.commissionAmount) * parcels
     : 0;
 
   return (
@@ -134,13 +146,24 @@ export default function CheckoutModal({
             {...KEYBOARD_SCROLL_PROPS}
           >
             <View style={styles.card}>
-              <Text style={styles.product}>
-                {getProductEmoji(item.productName)} {item.productName}
-                {item.variety ? ` · ${item.variety}` : ""}
-              </Text>
-              <Text style={styles.muted}>{item.quantityKg} kg</Text>
+              {(item.lines ?? [item]).map((line, index) => (
+                <View key={index} style={styles.lineRow}>
+                  <ProductIcon name={line.productName} style={styles.lineIcon} />
+                  <View style={styles.lineText}>
+                    <Text style={styles.product}>
+                      {line.productName}
+                      {line.variety ? ` · ${line.variety}` : ""}
+                    </Text>
+                    <Text style={styles.muted}>{line.quantityKg} kg</Text>
+                  </View>
+                </View>
+              ))}
               <View style={styles.breakdown}>
-                <PriceBreakdown productsTotal={item.productsTotal} pricing={pricing} />
+                <PriceBreakdown
+                  productsTotal={item.productsTotal}
+                  pricing={pricing}
+                  parcels={parcels}
+                />
               </View>
             </View>
 
@@ -262,6 +285,18 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.surface,
     borderRadius: uiTheme.radius.card,
     padding: 16,
+  },
+  lineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 4,
+  },
+  lineIcon: {
+    fontSize: 28,
+  },
+  lineText: {
+    flex: 1,
   },
   product: {
     fontSize: 17,

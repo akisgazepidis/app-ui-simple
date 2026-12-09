@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api } from "../../api/client";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, Farm, FarmerProfile } from "../../types";
+import { gradeBackground } from "../../components/QualityBadge";
 import { ProductIcon } from "../../components/ProductIcon";
 import { uiTheme } from "../../theme/uiTheme";
 
@@ -291,7 +292,13 @@ export default function FarmerCropScreen({
                 const isDeleting = deletingBatchId === batch.id;
 
                 return (
-                  <View key={batch.id} style={styles.batchCard}>
+                  <View
+                    key={batch.id}
+                    style={[
+                      styles.batchCard,
+                      { backgroundColor: gradeBackground(batch.quality_grade) },
+                    ]}
+                  >
                     <View style={styles.cardTopRow}>
                       <View style={styles.cardMainCol}>
                         <View style={styles.rowBetween}>

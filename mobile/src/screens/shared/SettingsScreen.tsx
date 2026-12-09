@@ -1,60 +1,45 @@
-import React, { useState } from "react";
-import {
-  Alert,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import React, { useLayoutEffect } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
 import { User } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
-import { useLayoutEffect } from "react";
 import { useNavigation } from "@react-navigation/native";
 import { uiTheme } from "../../theme/uiTheme";
-import BirthDateField from "../../components/BirthDateField";
-import { api } from "../../api/client";
 
 interface SettingsScreenProps {
   user: User;
   onLogout: () => void | Promise<void>;
   onOpenSavedFarmers: () => void;
-  /** Called with the saved user after a profile change (e.g. birth date). */
-  onUserUpdated?: (user: User) => void;
+  onOpenPersonalInfo: () => void;
+  onChangePassword: () => void;
+  onDeleteAccount: () => void;
 }
 
-function toIsoDate(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 export default function SettingsScreen({
   user,
   onLogout,
   onOpenSavedFarmers,
-  onUserUpdated,
+  onOpenPersonalInfo,
+  onChangePassword,
+  onDeleteAccount,
 }: SettingsScreenProps) {
   const { language, changeLanguage, t } = useLanguage();
-  const [birthDate, setBirthDate] = useState<Date | null>(
-    user.birth_date ? new Date(`${user.birth_date}T00:00:00`) : null
-  );
-
-  const handleChangeBirthDate = async (date: Date) => {
-    const previous = birthDate;
-    setBirthDate(date);
-    try {
-      const updated = await api.updateMe({ birth_date: toIsoDate(date) });
-      onUserUpdated?.(updated);
-    } catch (err: any) {
-      setBirthDate(previous);
-      Alert.alert(t("error"), err?.message || t("error"));
-    }
-  };
-
   const navigation = useNavigation();
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: t("settings") });
   }, [navigation, t]);
+
+  const menuRow = (icon: React.ComponentProps<typeof Ionicons>["name"], label: string, onPress: () => void) => (
+    <Pressable style={styles.menuRow} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      <View style={styles.menuRowLeft}>
+        <Ionicons name={icon} size={20} color="#15803d" />
+        <Text style={styles.menuText}>{label}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
+    </Pressable>
+  );
 
   return (
     <View style={styles.container}>
@@ -66,31 +51,9 @@ export default function SettingsScreen({
       </View>
 
       <View style={styles.menuList}>
-        <Pressable
-          style={styles.menuRow}
-          onPress={onOpenSavedFarmers}
-          accessibilityRole="button"
-          accessibilityLabel={t("savedFarmers")}
-        >
-          <View style={styles.menuRowLeft}>
-            <Ionicons name="heart-outline" size={20} color="#15803d" />
-            <Text style={styles.menuText}>{t("savedFarmers")}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
-        </Pressable>
-
-        <View style={styles.languageRow}>
-          <View style={styles.menuRowLeft}>
-            <Ionicons name="calendar-outline" size={20} color="#15803d" />
-            <Text style={styles.menuText}>{t("birthDatePlaceholder")}</Text>
-          </View>
-          <BirthDateField
-            value={birthDate}
-            onChange={(date) => void handleChangeBirthDate(date)}
-            placeholder={t("birthDateAdd")}
-            style={styles.birthDateBox}
-          />
-        </View>
+        {menuRow("person-outline", t("accountPersonalInfo"), onOpenPersonalInfo)}
+        {menuRow("heart-outline", t("savedFarmers"), onOpenSavedFarmers)}
+        {menuRow("key-outline", t("changePassword"), onChangePassword)}
 
         <View style={styles.languageRow}>
           <View style={styles.menuRowLeft}>
@@ -154,6 +117,15 @@ export default function SettingsScreen({
           <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
         </Pressable>
       </View>
+
+      <Pressable
+        style={styles.deleteBtn}
+        onPress={onDeleteAccount}
+        accessibilityRole="button"
+        accessibilityLabel={t("deleteAccount")}
+      >
+        <Text style={styles.deleteText}>{t("deleteAccount")}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -219,12 +191,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: uiTheme.colors.text,
   },
-  birthDateBox: {
-    minWidth: 140,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    gap: 8,
-  },
   languageOptions: {
     flexDirection: "row",
     gap: 8,
@@ -248,6 +214,17 @@ const styles = StyleSheet.create({
   },
   languageButtonTextSelected: {
     color: uiTheme.colors.primary,
+  },
+  deleteBtn: {
+    alignSelf: "center",
+    marginTop: 28,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  deleteText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#b91c1c",
   },
   logoutText: {
     fontSize: 15,

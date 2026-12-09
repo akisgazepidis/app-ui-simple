@@ -7,14 +7,14 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import PriceBreakdown from "../../components/PriceBreakdown";
-import { usePricing } from "../../hooks/usePricing";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import { Text, TextInput } from "../../components/FixedText";
-import { api, type DeliveryDetails } from "../../api/client";
+import { api } from "../../api/client";
+import { Ionicons } from "@expo/vector-icons";
+import { useCart } from "../../cart/CartContext";
+import { useToast } from "../../components/Toast";
 import { lotLabel } from "../../utils/batchLabels";
-import CheckoutModal, { type CheckoutItem } from "../../components/CheckoutModal";
 import type { Batch, CatalogSearchItem } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
@@ -28,24 +28,22 @@ import {
 interface ProductDetailScreenProps {
   item: CatalogSearchItem;
   onViewFarmerProfile: (farmerId: number, farmId: number) => void;
-  onPurchaseSuccess: () => void;
+  /** After adding to the cart: back to where the buyer came from. */
+  onAdded: () => void;
 }
 
 export default function ProductDetailScreen({
   item,
   onViewFarmerProfile,
-  onPurchaseSuccess,
+  onAdded,
 }: ProductDetailScreenProps) {
   const { t } = useLanguage();
-  const pricing = usePricing();
+  const { addItem } = useCart();
+  const showToast = useToast();
 
   const [batches, setBatches] = useState<Batch[]>([]);
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
   const [loadingBatches, setLoadingBatches] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [checkout, setCheckout] = useState<
-    (CheckoutItem & { batchId: number }) | null
-  >(null);
 
   const [quantityKg, setQuantityKg] = useState("");
 
@@ -85,7 +83,7 @@ export default function ProductDetailScreen({
     setQuantityKg(String(defaultPurchaseQuantity(batch)));
   };
 
-  const handleBuy = () => {
+  const handleAddToCart = () => {
     if (!selectedBatch) {
       Alert.alert(t("noActiveBatchTitle"), t("noActiveBatchMessage"));
       return;
@@ -100,39 +98,12 @@ export default function ProductDetailScreen({
       return;
     }
 
-    const productsTotal =
-      quantity * Number(selectedBatch.starting_price_per_kg);
-
-    setCheckout({
-      batchId: selectedBatch.id,
-      productName: item.product_name,
-      variety: selectedBatch.variety,
-      quantityKg: quantity,
-      productsTotal,
-    });
-  };
-
-  const placeOrder = async (delivery: DeliveryDetails) => {
-    if (!checkout) return;
-    setSubmitting(true);
-
-    try {
-      const order = await api.createOrder(checkout.batchId, {
-        quantity_kg: checkout.quantityKg,
-        delivery,
-      });
-      setCheckout(null);
-
-      Alert.alert(
-        t("success"),
-        `${t("purchaseSuccess")} ${Number(order.total_amount).toFixed(2)} €`,
-        [{ text: t("ok"), onPress: onPurchaseSuccess }]
-      );
-    } catch (err: any) {
-      Alert.alert(t("error"), err?.message || t("purchaseFailed"));
-    } finally {
-      setSubmitting(false);
-    }
+    const existed = addItem(selectedBatch, quantity);
+    showToast(
+      existed ? t("updatedInCartTitle") : t("addedToCartTitle"),
+      `${item.product_name}${selectedBatch.variety ? ` · ${selectedBatch.variety}` : ""} — ${quantity} kg`
+    );
+    onAdded();
   };
 
   const totalCost =
@@ -220,7 +191,7 @@ export default function ProductDetailScreen({
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>{t("buyNow")}</Text>
+          <Text style={styles.sectionTitle}>{t("addToCart")}</Text>
 
           <Text style={styles.inputLabel}>{t("quantityOrder")}</Text>
           <TextInput
@@ -242,32 +213,49 @@ export default function ProductDetailScreen({
               : t("selectBatch")}
           </Text>
 
-          <PriceBreakdown productsTotal={totalCost} pricing={pricing} />
+          <View style={styles.subtotalRow}>
+            <Text style={styles.subtotalLabel}>{t("productsTotal")}</Text>
+            <Text style={styles.subtotalValue}>{totalCost.toFixed(2)} €</Text>
+          </View>
+          <Text style={styles.shippingHint}>{t("shippingAtCart")}</Text>
 
           <Pressable
-            style={[styles.primaryBtn, submitting && styles.btnDisabled]}
-            onPress={handleBuy}
-            disabled={submitting}
+            style={styles.primaryBtn}
+            onPress={handleAddToCart}
+            accessibilityRole="button"
           >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryBtnText}>{t("buyNow")}</Text>
-            )}
+            <Ionicons name="cart-outline" size={19} color="#ffffff" />
+            <Text style={styles.primaryBtnText}>{t("addToCart")}</Text>
           </Pressable>
         </View>
       </ScrollView>
-      <CheckoutModal
-        item={checkout}
-        pricing={pricing}
-        onClose={() => setCheckout(null)}
-        onConfirm={placeOrder}
-      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  subtotalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 6,
+    padding: 12,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.primarySoft,
+  },
+  subtotalLabel: {
+    fontSize: 15,
+    color: uiTheme.colors.text,
+  },
+  subtotalValue: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: uiTheme.colors.text,
+  },
+  shippingHint: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
+  },
   container: {
     flex: 1,
     backgroundColor: uiTheme.colors.background,
@@ -389,6 +377,9 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.surface,
   },
   primaryBtn: {
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "center",
     backgroundColor: uiTheme.colors.primary,
     paddingVertical: 14,
     borderRadius: uiTheme.radius.control,

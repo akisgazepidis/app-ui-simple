@@ -8,7 +8,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from fastapi import File, UploadFile
 
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, HTTPException, Request, status, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, status, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from loguru import logger
 from sqlalchemy.orm import Session, selectinload
@@ -22,6 +22,7 @@ from app.auth import create_access_token, get_current_user, hash_password, verif
 from app.db import Base, engine, get_db
 from app.models import (
     User,
+    Courier,
     BatchStatus,
     Bid,
     Farm,
@@ -31,7 +32,10 @@ from app.models import (
     Shipment, ShipmentStatus,
     Order, OrderStatus,
     FarmerRating,
+    PushToken,
 )
+from app.push import new_order_messages, notify_farmers_of_orders
+from app.account import router as account_router
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from app.schemas import (
@@ -56,6 +60,9 @@ from app.schemas import (
     CoverPhotoResponse,
     PricingResponse,
     OrderCreate,
+    CartCheckout,
+    PushTokenIn,
+    DeliveryDetails,
     OrderResponse,
     BuyerOrderResponse,
     FarmerSaleResponse,
@@ -208,6 +215,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Farm-to-Business MVP API", lifespan=lifespan)
 app.include_router(courier_router)
+app.include_router(account_router)
 
 
 @app.get("/health")
@@ -249,7 +257,7 @@ def login(
     db: Session = Depends(get_db),
 ):
     user = db.query(User).filter(User.email == form_data.username.lower()).first()
-    if not user or not verify_password(form_data.password, user.password_hash):
+    if not user or not user.is_active or not verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -277,6 +285,41 @@ def update_my_profile(
     db.commit()
     db.refresh(current_user)
     return current_user
+
+
+@app.post("/profile/me/push-tokens", status_code=status.HTTP_204_NO_CONTENT)
+def register_push_token(
+    payload: PushTokenIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """This phone should get the user's notifications. A phone belongs to the
+    last user who signed in on it."""
+    token = payload.token.strip()
+    existing = db.scalar(select(PushToken).where(PushToken.token == token))
+    if existing is None:
+        db.add(PushToken(user_id=current_user.id, token=token))
+    elif existing.user_id != current_user.id:
+        existing.user_id = current_user.id
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.post("/profile/me/push-tokens/remove", status_code=status.HTTP_204_NO_CONTENT)
+def remove_push_token(
+    payload: PushTokenIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """On sign-out: this phone stops getting the user's notifications."""
+    db.execute(
+        PushToken.__table__.delete().where(
+            PushToken.token == payload.token.strip(),
+            PushToken.user_id == current_user.id,
+        )
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.post("/profile/me/avatar", response_model=UserResponse)
@@ -598,64 +641,109 @@ def get_pricing():
 # A buyer's purchase is final: it reserves stock and creates the order and its
 # shipment in one step, with no approval from the farmer.
 
-@app.post("/batches/{batch_id}/orders", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
-def create_order(
-    batch_id: int,
-    payload: OrderCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    try:
-        batch = db.execute(
-            select(HarvestBatch).where(HarvestBatch.id == batch_id).with_for_update()
-        ).scalar_one_or_none()
-        if not batch:
-            raise HTTPException(status_code=404, detail="Batch not found")
+class _Line:
+    def __init__(self, batch_id: int, quantity_kg: Decimal):
+        self.batch_id = batch_id
+        self.quantity_kg = quantity_kg
 
-        is_owner = db.execute(
-            select(Farm.id).where(Farm.id == batch.farm_id, Farm.owner_id == current_user.id)
-        ).scalar_one_or_none()
-        if is_owner:
-            raise HTTPException(status_code=403, detail="You cannot buy from your own batch")
+
+def _clean_delivery(delivery: DeliveryDetails) -> DeliveryDetails:
+    cleaned = delivery.model_copy(
+        update={
+            field: value.strip()
+            for field, value in delivery.model_dump().items()
+            if isinstance(value, str)
+        }
+    )
+    if cleaned.notes == "":
+        cleaned.notes = None
+    return cleaned
+
+
+def _courier_for_farm(db: Session, farm: Farm) -> int | None:
+    """The active courier covering the farm's area, if there is one."""
+    if not farm.region:
+        return None
+    return db.execute(
+        select(Courier.id)
+        .where(Courier.region == farm.region.strip(), Courier.is_active.is_(True))
+        .order_by(Courier.id)
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _place_orders(
+    db: Session, buyer: User, lines: list[_Line], delivery: DeliveryDetails, many: bool
+) -> list[Order]:
+    """Buy every line at once, or nothing. Lots from the same farmer become one
+    parcel: one shipment code pair, and the shipping fee is charged once."""
+    if len({line.batch_id for line in lines}) != len(lines):
+        raise HTTPException(status_code=400, detail="The same lot is in the cart twice")
+
+    # Lock the lots in id order so two carts can't wait on each other.
+    batch_ids = sorted(line.batch_id for line in lines)
+    rows = db.execute(
+        select(HarvestBatch, Farm)
+        .join(Farm, Farm.id == HarvestBatch.farm_id)
+        .where(HarvestBatch.id.in_(batch_ids))
+        .order_by(HarvestBatch.id)
+        .with_for_update(of=HarvestBatch)
+    ).all()
+    found = {batch.id: (batch, farm) for batch, farm in rows}
+
+    def fail(code: int, batch: HarvestBatch | None, message: str):
+        # In a cart, say which product the problem is with.
+        prefix = f"{batch.product_name}: " if many and batch else ""
+        raise HTTPException(status_code=code, detail=prefix + message)
+
+    for line in lines:
+        if line.batch_id not in found:
+            fail(404, None, "Batch not found")
+        batch, farm = found[line.batch_id]
+        if farm.owner_id == buyer.id:
+            fail(403, batch, "You cannot buy from your own batch")
         if batch.status != BatchStatus.OPEN:
-            raise HTTPException(status_code=400, detail="Batch is not available for purchase")
-        if payload.quantity_kg > batch.remaining_quantity_kg:
-            raise HTTPException(status_code=400, detail="Insufficient remaining batch quantity")
+            fail(400, batch, "Batch is not available for purchase")
+        if line.quantity_kg > batch.remaining_quantity_kg:
+            fail(400, batch, "Insufficient remaining batch quantity")
         if batch.remaining_quantity_kg < batch.min_order_kg:
             # A leftover smaller than the minimum order can only be bought whole,
             # otherwise it could never be sold.
-            if payload.quantity_kg != batch.remaining_quantity_kg:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Only the whole remaining quantity ({batch.remaining_quantity_kg} kg) can be bought",
-                )
-        elif payload.quantity_kg < batch.min_order_kg:
-            raise HTTPException(status_code=400, detail="Quantity below minimum order")
+            if line.quantity_kg != batch.remaining_quantity_kg:
+                fail(400, batch, f"Only the whole remaining quantity ({batch.remaining_quantity_kg} kg) can be bought")
+        elif line.quantity_kg < batch.min_order_kg:
+            fail(400, batch, "Quantity below minimum order")
 
-        batch.remaining_quantity_kg -= payload.quantity_kg
+    delivery = _clean_delivery(delivery)
+    parcels: dict[int, tuple[str, str, int | None]] = {}
+    orders: list[Order] = []
+    shipments: list[tuple[Order, tuple[str, str, int | None]]] = []
+
+    for line in lines:
+        batch, farm = found[line.batch_id]
+        batch.remaining_quantity_kg -= line.quantity_kg
         if batch.remaining_quantity_kg == Decimal("0.00"):
             batch.status = BatchStatus.SOLD_OUT
 
-        delivery = payload.delivery.model_copy(
-            update={
-                field: value.strip()
-                for field, value in payload.delivery.model_dump().items()
-                if isinstance(value, str)
-            }
-        )
-        if delivery.notes == "":
-            delivery.notes = None
+        first_in_parcel = farm.owner_id not in parcels
+        if first_in_parcel:
+            parcels[farm.owner_id] = (
+                new_shipment_code(),
+                new_shipment_code(),
+                _courier_for_farm(db, farm),
+            )
 
         unit_price = batch.starting_price_per_kg
-        subtotal_amount = money(payload.quantity_kg * unit_price)
-        commission_amount = money(DEFAULT_COMMISSION_AMOUNT)
-        shipping_amount = money(DEFAULT_SHIPPING_AMOUNT)
+        subtotal_amount = money(line.quantity_kg * unit_price)
+        # The parcel's fees sit on its first order; the others carry none.
+        commission_amount = money(DEFAULT_COMMISSION_AMOUNT if first_in_parcel else Decimal("0"))
+        shipping_amount = money(DEFAULT_SHIPPING_AMOUNT if first_in_parcel else Decimal("0"))
 
         order = Order(
             batch_id=batch.id,
-            buyer_id=current_user.id,
+            buyer_id=buyer.id,
             bid_id=None,
-            quantity_kg=payload.quantity_kg,
+            quantity_kg=line.quantity_kg,
             unit_price_per_kg=unit_price,
             subtotal_amount=subtotal_amount,
             commission_amount=commission_amount,
@@ -670,33 +758,79 @@ def create_order(
             delivery_notes=delivery.notes,
         )
         db.add(order)
+        orders.append(order)
+        shipments.append((order, parcels[farm.owner_id]))
 
-        # Remember the details for the next purchase.
-        current_user.phone = delivery.phone
-        current_user.delivery_address = delivery.address
-        current_user.delivery_city = delivery.city
-        current_user.delivery_postal_code = delivery.postal_code
-        db.flush()
+    # Remember the details for the next purchase.
+    buyer.phone = delivery.phone
+    buyer.delivery_address = delivery.address
+    buyer.delivery_city = delivery.city
+    buyer.delivery_postal_code = delivery.postal_code
+    db.flush()
 
+    for order, (pickup_code, delivery_code, courier_id) in shipments:
         db.add(
             Shipment(
                 order_id=order.id,
                 tracking_token=f"SHP-{uuid.uuid4().hex[:12].upper()}",
-                pickup_code=new_shipment_code(),
-                delivery_code=new_shipment_code(),
+                pickup_code=pickup_code,
+                delivery_code=delivery_code,
+                courier_id=courier_id,
                 status=ShipmentStatus.PENDING_DROPOFF,
             )
         )
+    return orders
+
+
+@app.post("/batches/{batch_id}/orders", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
+def create_order(
+    batch_id: int,
+    payload: OrderCreate,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """"Buy now": a single lot."""
+    try:
+        [order] = _place_orders(
+            db, current_user, [_Line(batch_id, payload.quantity_kg)], payload.delivery, many=False
+        )
         db.commit()
-    except HTTPException:
-        db.rollback()
-        raise
     except Exception:
         db.rollback()
         raise
 
     db.refresh(order)
+    background.add_task(notify_farmers_of_orders, new_order_messages([order]))
     return order
+
+
+@app.post("/orders/checkout", response_model=list[OrderResponse], status_code=status.HTTP_201_CREATED)
+def checkout_cart(
+    payload: CartCheckout,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The buyer's cart: every lot is bought, or none is."""
+    try:
+        orders = _place_orders(
+            db,
+            current_user,
+            [_Line(item.batch_id, item.quantity_kg) for item in payload.items],
+            payload.delivery,
+            many=True,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    for order in orders:
+        db.refresh(order)
+    # The farmers hear about it right away, after the buyer has the answer.
+    background.add_task(notify_farmers_of_orders, new_order_messages(orders))
+    return orders
 
 
 def _order_list_item(
@@ -815,9 +949,20 @@ def list_my_sales(
         .order_by(Order.created_at.desc(), Order.id.desc())
     ).all()
 
+    courier_ids = {shipment.courier_id for *_, shipment, _ in rows if shipment and shipment.courier_id}
+    couriers = {
+        c.id: c for c in db.execute(select(Courier).where(Courier.id.in_(courier_ids or {0}))).scalars()
+    }
+
+    def courier_of(shipment: Shipment | None) -> Courier | None:
+        return couriers.get(shipment.courier_id) if shipment and shipment.courier_id else None
+
     return [
         {
             **_order_list_item(order, batch, farm, shipment),
+            "courier_name": courier_of(shipment).full_name if courier_of(shipment) else None,
+            "courier_phone": courier_of(shipment).phone if courier_of(shipment) else None,
+            "courier_address": courier_of(shipment).address if courier_of(shipment) else None,
             "buyer_name": buyer.full_name,
             "buyer_business_name": buyer.business_name,
             "pickup_url": (
@@ -845,28 +990,38 @@ def confirm_delivery(
         code = code[len(DELIVERY_QR_PREFIX):]
 
     try:
-        row = db.execute(
+        rows = db.execute(
             select(Shipment, Order)
             .join(Order, Order.id == Shipment.order_id)
-            .where(Shipment.delivery_code == code)
+            .where(Shipment.delivery_code == code, Order.buyer_id == current_user.id)
+            .order_by(Shipment.id)
             .with_for_update()
-        ).first()
+        ).all()
 
         # Someone else's code looks exactly like a wrong one.
-        if not row or row[1].buyer_id != current_user.id:
+        if not rows:
             raise HTTPException(status_code=404, detail="This code does not match any of your orders")
 
-        shipment, order = row
-        if order.status in {OrderStatus.DISPUTED, OrderStatus.CANCELLED}:
+        # One parcel can hold several lots from the same farmer: complete them all.
+        open_rows = [
+            (shipment, order)
+            for shipment, order in rows
+            if order.status not in {OrderStatus.DISPUTED, OrderStatus.CANCELLED}
+        ]
+        if not open_rows:
             raise HTTPException(status_code=400, detail="This order cannot be completed")
-        if shipment.status == ShipmentStatus.ACCEPTED:
+        if all(shipment.status == ShipmentStatus.ACCEPTED for shipment, _ in open_rows):
             raise HTTPException(status_code=400, detail="This order is already complete")
-        if shipment.status == ShipmentStatus.PENDING_DROPOFF:
+        if any(shipment.status == ShipmentStatus.PENDING_DROPOFF for shipment, _ in open_rows):
             raise HTTPException(status_code=400, detail="The courier has not picked up this order yet")
 
-        shipment.status = ShipmentStatus.ACCEPTED
-        shipment.delivery_scanned_at = datetime.now(timezone.utc)
-        order.status = OrderStatus.COMPLETED
+        now = datetime.now(timezone.utc)
+        for shipment, order in open_rows:
+            if shipment.status != ShipmentStatus.ACCEPTED:
+                shipment.status = ShipmentStatus.ACCEPTED
+                shipment.delivery_scanned_at = now
+                order.status = OrderStatus.COMPLETED
+        shipment = open_rows[0][0]
         db.commit()
     except HTTPException:
         db.rollback()

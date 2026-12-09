@@ -16,9 +16,10 @@ import { Text, TextInput } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
-import type { Farm, FarmerProfile, Product } from "../../types";
+import type { Batch, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
+import { qualityLabel } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -30,6 +31,19 @@ import StarRating from "../../components/StarRating";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
 const SHEET_OVERLAP = 28;
+const QUALITY_GRADES = ["GRADE_A", "GRADE_B", "GRADE_C"] as const;
+const PRODUCT_ICON_SIZE = 110;
+
+/** Box colours by available kilos: the same green, stronger the more there is
+ * (under 1000, 1000 to 2000, 2000 and up). */
+function stockColors(kg: number): { border: string; background: string; text: string } {
+  const strength = kg < 1000 ? 0 : kg < 2000 ? 1 : 2;
+  return {
+    border: ["rgba(21, 128, 61, 0.35)", "rgba(21, 128, 61, 0.65)", "rgb(21, 128, 61)"][strength],
+    background: ["rgba(21, 128, 61, 0.08)", "rgba(21, 128, 61, 0.2)", "rgba(21, 128, 61, 0.36)"][strength],
+    text: uiTheme.colors.text,
+  };
+}
 
 interface FarmerProfileScreenProps {
   farmerId: number;
@@ -45,6 +59,10 @@ interface FarmerProfileScreenProps {
     product: Product;
   }) => void;
   onOpenSettings?: () => void;
+  /** Shown as a round back button over the cover photo. */
+  onBack?: () => void;
+  /** Buyers: open a lot to buy it. Shows the open lots under each product. */
+  onSelectBatch?: (batchId: number) => void;
   /** Given only on the farmer's own tab: shows the buyer/farmer switch. */
   mode?: AppMode;
   onChangeMode?: (mode: AppMode) => void;
@@ -58,6 +76,8 @@ export default function FarmerProfileScreen({
   onNavigateAddProduct,
   onNavigateAddBatch,
   onOpenSettings,
+  onSelectBatch,
+  onBack,
   mode,
   onChangeMode,
 }: FarmerProfileScreenProps) {
@@ -106,6 +126,52 @@ export default function FarmerProfileScreen({
   const [editFarmAltitude, setEditFarmAltitude] = useState("");
   const [editFarmCertifications, setEditFarmCertifications] = useState("");
   const [editFarmHubName, setEditFarmHubName] = useState("");
+
+  // Lots buyers can buy, shown under each product.
+  const showLots = !isOwner && !!onSelectBatch;
+  const [openBatches, setOpenBatches] = useState<Batch[]>([]);
+  useEffect(() => {
+    if (!showLots) return;
+    let cancelled = false;
+    api
+      .getBatches()
+      .then((all) => {
+        if (cancelled) return;
+        setOpenBatches(
+          all.filter((b) => b.status === "OPEN" && Number(b.remaining_quantity_kg) > 0)
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showLots, farmerId]);
+
+  /** "+": open the lot to choose the quantity; with several lots, ask which. */
+  const handleAddLot = (product: Product, lots: Batch[]) => {
+    if (!onSelectBatch) return;
+    if (lots.length === 1) {
+      onSelectBatch(lots[0].id);
+      return;
+    }
+    Alert.alert(product.name, t("chooseLot"), [
+      ...lots.map((lot) => ({
+        text: `${lot.quality_grade ? `${t("quality")} ${qualityLabel(lot.quality_grade)}` : t("batch")} · ${Number(
+          lot.remaining_quantity_kg
+        )} kg · ${Number(lot.starting_price_per_kg).toFixed(2)} €/kg`,
+        onPress: () => onSelectBatch(lot.id),
+      })),
+      { text: t("cancel"), style: "cancel" as const },
+    ]);
+  };
+
+  const lotsFor = (farmId: number, product: Product) =>
+    openBatches.filter(
+      (b) =>
+        b.farm_id === farmId &&
+        b.product_name === product.name &&
+        (!product.variety || !b.variety || b.variety === product.variety)
+    );
 
   useEffect(() => {
     if (!currentUserId || isOwner) return;
@@ -1059,19 +1125,97 @@ export default function FarmerProfileScreen({
                       </View>
 
                       <View style={styles.productTextCol}>
-                        <Text style={styles.productName}>
-                          {product.name}
-                        </Text>
-                        {product.variety ? (
-                          <Text style={styles.productVariety} numberOfLines={1}>
-                            {product.variety}
-                          </Text>
-                        ) : null}
+                        <View style={styles.productHeadRow}>
+                          <View style={styles.productTextCol}>
+                            <Text style={styles.productName}>
+                              {product.name}
+                            </Text>
+                            {product.variety ? (
+                              <Text style={styles.productVariety} numberOfLines={1}>
+                                {product.variety}
+                              </Text>
+                            ) : null}
+                          </View>
+                          {showLots && lotsFor(farm.id, product).length > 0 ? (
+                            <Pressable
+                              style={styles.addLotBtn}
+                              onPress={() => handleAddLot(product, lotsFor(farm.id, product))}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${t("addToCart")}: ${product.name}`}
+                            >
+                              <Ionicons name="add" size={26} color={uiTheme.colors.primary} />
+                            </Pressable>
+                          ) : null}
+                        </View>
                         {product.description ? (
                           <Text style={styles.productDesc}>
                             {product.description}
                           </Text>
                         ) : null}
+                        {showLots && lotsFor(farm.id, product).length === 0 ? (
+                          <Text style={styles.noLotsText}>
+                            {t("noLotsForProduct")}
+                          </Text>
+                        ) : null}
+                          {showLots && lotsFor(farm.id, product).length > 0 ? (
+                            <View style={styles.gradeRow}>
+                              {QUALITY_GRADES.map((grade) => {
+                                const lots = lotsFor(farm.id, product).filter(
+                                  (lot) => lot.quality_grade === grade
+                                );
+                                const label = `${t("quality")} ${qualityLabel(grade)}`;
+                                if (lots.length === 0) {
+                                  return (
+                                    <View key={grade} style={[styles.gradeBox, styles.gradeBoxEmpty]}>
+                                      <Text style={[styles.gradeTitle, styles.gradeMuted]} numberOfLines={1} adjustsFontSizeToFit>
+                                        {label}
+                                      </Text>
+                                      <Text style={styles.gradeMuted}>—</Text>
+                                    </View>
+                                  );
+                                }
+                                const price = Math.min(...lots.map((lot) => Number(lot.starting_price_per_kg)));
+                                const kg = lots.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
+                                return (
+                                  <Pressable
+                                    key={grade}
+                                    style={[
+                                      styles.gradeBox,
+                                      {
+                                        borderColor: stockColors(kg).border,
+                                        backgroundColor: stockColors(kg).background,
+                                      },
+                                    ]}
+                                    onPress={() => handleAddLot(product, lots)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`${product.name}, ${label}, ${price.toFixed(2)} €/kg, ${kg} kg`}
+                                  >
+                                    <Text
+                                      style={[styles.gradeTitle, { color: stockColors(kg).text }]}
+                                      numberOfLines={1}
+                                      adjustsFontSizeToFit
+                                    >
+                                      {label}
+                                    </Text>
+                                    <Text
+                                      style={[styles.gradePrice, { color: stockColors(kg).text }]}
+                                      numberOfLines={1}
+                                      adjustsFontSizeToFit
+                                    >
+                                      {price.toFixed(2)} €/kg
+                                    </Text>
+                                    <Text
+                                      style={[styles.gradeKg, { color: stockColors(kg).text }]}
+                                      numberOfLines={1}
+                                      adjustsFontSizeToFit
+                                    >
+                                      {kg} kg
+                                    </Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                          ) : null}
                       </View>
 
                       {isOwner ? (
@@ -1332,6 +1476,18 @@ export default function FarmerProfileScreen({
         </View>
       ) : null}
 
+      {/* Always on top, also once the photo has scrolled away. */}
+      {onBack ? (
+        <Pressable
+          style={[styles.heroActionBtn, styles.heroBackBtn, { top: Math.max(insets.top, 12) }]}
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t("back")}
+          hitSlop={8}
+        >
+          <Ionicons name="chevron-back" size={24} color={uiTheme.colors.primary} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -1373,6 +1529,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     backgroundColor: "rgba(17, 24, 39, 0.28)",
+  },
+  heroBackBtn: {
+    position: "absolute",
+    left: 16,
   },
   heroModeToggle: {
     position: "absolute",
@@ -1721,6 +1881,63 @@ const styles = StyleSheet.create({
     gap: 0,
     marginTop: 2,
   },
+  noLotsText: {
+    fontSize: 13,
+    color: uiTheme.colors.muted,
+    marginTop: 4,
+  },
+  productHeadRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+  },
+  addLotBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: uiTheme.colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  gradeRow: {
+    flexDirection: "row",
+    gap: 5,
+    marginTop: 20,
+  },
+  gradeBox: {
+    flex: 1,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: uiTheme.colors.primary,
+    backgroundColor: uiTheme.colors.primarySoft,
+    alignItems: "center",
+    gap: 1,
+  },
+  gradeBoxEmpty: {
+    borderColor: uiTheme.colors.outline,
+    backgroundColor: "transparent",
+    justifyContent: "center",
+  },
+  gradeTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  gradePrice: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: uiTheme.colors.text,
+  },
+  gradeKg: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: uiTheme.colors.text,
+  },
+  gradeMuted: {
+    color: uiTheme.colors.muted,
+  },
   productRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1731,15 +1948,15 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   productIconBox: {
-    width: 92,
-    height: 92,
-    borderRadius: 22,
+    width: PRODUCT_ICON_SIZE,
+    height: PRODUCT_ICON_SIZE,
+    borderRadius: 26,
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
   productIconText: {
-    fontSize: 58,
+    fontSize: 70,
     fontWeight: "700",
     color: uiTheme.colors.primary,
   },

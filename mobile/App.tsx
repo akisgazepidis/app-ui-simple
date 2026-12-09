@@ -1,6 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from "@react-navigation/native";
+import * as Notifications from "expo-notifications";
+import {
+  registerForPush,
+  targetOf,
+  unregisterForPush,
+  type PushTarget,
+} from "./src/notifications/push";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { HeaderBackButton } from "@react-navigation/elements";
@@ -19,6 +29,13 @@ import ProductDetailScreen from "./src/screens/buyer/ProductDetailScreen";
 import { LanguageProvider, useLanguage } from "./src/i18n/LanguageContext";
 import UnifiedTabs from "./src/navigation/UnifiedTabs";
 import MyFarmersScreen from "./src/screens/buyer/MyFarmersScreen";
+import CartScreen from "./src/screens/buyer/CartScreen";
+import PersonalInfoScreen from "./src/screens/account/PersonalInfoScreen";
+import ChangePasswordScreen from "./src/screens/account/ChangePasswordScreen";
+import DeleteAccountScreen from "./src/screens/account/DeleteAccountScreen";
+import ForgotPasswordScreen from "./src/screens/account/ForgotPasswordScreen";
+import { CartProvider } from "./src/cart/CartContext";
+import { ToastProvider } from "./src/components/Toast";
 import { uiTheme } from "./src/theme/uiTheme";
 import IntroSplash from "./src/components/IntroSplash";
 import * as SplashScreen from "expo-splash-screen";
@@ -34,7 +51,7 @@ type RootStackParamList = {
   MainTabs: {
     user: User;
     initialFarmId?: number | null;
-    initialTab?: "harvests" | "my-orders" | "farm";
+    initialTab?: "harvests" | "my-orders" | "farm" | "sales";
     initialTabRequestId?: number;
     /** Set right after farmer activation so the new tabs sparkle. */
     celebrateFarmerTabs?: number;
@@ -59,15 +76,40 @@ type RootStackParamList = {
     batch?: Batch;
   };
   BatchDetail: { batchId: number };
+  Cart: undefined;
   ProductDetail: { item: CatalogSearchItem };
   SettingsScreen: {
     user: User;
     initialFarmId?: number | null;
   };
   SavedFarmers: { user: User };
+  PersonalInfo: undefined;
+  ChangePassword: undefined;
+  DeleteAccount: undefined;
+  ForgotPassword: { email?: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+/** Header whose back arrow returns to the previous screen (e.g. Settings),
+ * instead of the app-wide arrow that goes straight to the main tabs. */
+function backToPrevious(navigation: { goBack: () => void }, title: string) {
+  const button = (
+    <HeaderBackButton
+      tintColor={uiTheme.colors.primary}
+      displayMode="minimal"
+      onPress={() => navigation.goBack()}
+    />
+  );
+  return {
+    title,
+    headerLeft: () => button,
+    unstable_headerLeftItems: () => [
+      { type: "custom" as const, element: button, hidesSharedBackground: true },
+    ],
+  };
+}
 
 function AppContent({ playIntro }: { playIntro: () => void }) {
   const { t } = useLanguage();
@@ -105,7 +147,48 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
     void bootstrap();
   }, []);
 
+  // This phone gets the signed-in user's notifications (new orders).
+  const userId = currentUser?.id;
+  useEffect(() => {
+    if (userId !== undefined) void registerForPush();
+  }, [userId]);
+
+  // A tapped notification opens its screen, once the user is signed in and
+  // the navigator is up (also when the tap is what started the app).
+  const [pushTarget, setPushTarget] = useState<PushTarget | null>(null);
+  const [navReady, setNavReady] = useState(false);
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      (response) => setPushTarget(targetOf(response))
+    );
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      const target = targetOf(response);
+      if (target) setPushTarget(target);
+      void Notifications.clearLastNotificationResponseAsync();
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  useEffect(() => {
+    const user = currentUserRef.current;
+    if (!pushTarget || !navReady || !user || !navigationRef.isReady()) return;
+    setPushTarget(null);
+    if (pushTarget === "sales" && user.farmer_enabled) {
+      navigationRef.navigate("MainTabs", {
+        user,
+        initialTab: "sales",
+        initialTabRequestId: Date.now(),
+      });
+    }
+  }, [pushTarget, navReady, currentUser]);
+
   const handleLogout = async (navigation: any) => {
+    await unregisterForPush();
     await clearToken();
     setCurrentUser(null);
     setInitialParams(undefined);
@@ -126,7 +209,9 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
 
   return (
     <SafeAreaProvider>
-      <NavigationContainer>
+      <CartProvider userId={currentUser?.id ?? null}>
+      <ToastProvider>
+      <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
         <Stack.Navigator
           initialRouteName={initialRoute}
           screenOptions={({ navigation }) => {
@@ -173,6 +258,9 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                       : [{ name: "MainTabs", params: { user } }],
                   });
                 }}
+                onForgotPassword={(email) =>
+                  navigation.navigate("ForgotPassword", { email })
+                }
               />
             )}
           </Stack.Screen>
@@ -260,6 +348,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                     navigation.navigate("SettingsScreen", { user: activeUser })
                   }
                   onLogout={() => handleLogout(navigation)}
+                  onOpenCart={() => navigation.navigate("Cart")}
                   onNavigateAddProduct={({ farms, initialFarmId }) =>
                     navigation.navigate("AddProduct", {
                       farmerId: activeUser.id,
@@ -288,7 +377,8 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
 
           <Stack.Screen
             name="FarmerProfile"
-            options={{ title: t("screenFarmerProfileTitle") }}
+            // The cover photo reaches the top edge; the screen draws its own back button.
+            options={{ title: t("screenFarmerProfileTitle"), headerShown: false }}
           >
             {({ navigation, route }) => {
               const params =
@@ -297,8 +387,15 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
               return (
                 <FarmerProfileScreen
                   farmerId={params.farmerId}
-                  initialFarmId={params.initialFarmId}
+                  // Always open at the top of the profile, not at a farm.
+                  initialFarmId={null}
                   isOwner={params.isOwner}
+                  onBack={() => navigation.goBack()}
+                  onSelectBatch={
+                    params.isOwner
+                      ? undefined
+                      : (batchId) => navigation.navigate("BatchDetail", { batchId })
+                  }
                   onNavigateAddProduct={({ farms, initialFarmId }) => {
                     navigation.navigate("AddProduct", {
                       farmerId: params.farmerId,
@@ -444,16 +541,25 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
               return (
                 <BatchDetailScreen
                   batchId={params.batchId}
-                  onPurchaseSuccess={() => {
-                    navigation.navigate("MainTabs", {
-                      user: currentUser ?? initialParams?.user,
-                      initialTab: "my-orders",
-                      initialTabRequestId: Date.now(),
-                    });
-                  }}
+                  onAdded={() => navigation.goBack()}
                 />
               );
             }}
+          </Stack.Screen>
+
+          <Stack.Screen name="Cart" options={{ title: t("cart") }}>
+            {({ navigation }) => (
+              <CartScreen
+                onPurchaseSuccess={() => {
+                  navigation.navigate("MainTabs", {
+                    user: currentUser ?? initialParams?.user,
+                    initialTab: "my-orders",
+                    initialTabRequestId: Date.now(),
+                  });
+                }}
+                onBrowse={() => navigation.goBack()}
+              />
+            )}
           </Stack.Screen>
 
           <Stack.Screen
@@ -474,13 +580,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                       isOwner: false,
                     });
                   }}
-                  onPurchaseSuccess={() => {
-                    navigation.navigate("MainTabs", {
-                      user: currentUser ?? initialParams?.user,
-                      initialTab: "my-orders",
-                      initialTabRequestId: Date.now(),
-                    });
-                  }}
+                  onAdded={() => navigation.goBack()}
                 />
               );
             }}
@@ -506,10 +606,60 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   }
                   user={activeUser}
                   onLogout={() => handleLogout(navigation)}
-                  onUserUpdated={setCurrentUser}
+                  onOpenPersonalInfo={() => navigation.navigate("PersonalInfo")}
+                  onChangePassword={() => navigation.navigate("ChangePassword")}
+                  onDeleteAccount={() => navigation.navigate("DeleteAccount")}
                 />
               );
             }}
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="PersonalInfo"
+            options={({ navigation }) => backToPrevious(navigation, t("accountPersonalInfo"))}
+          >
+            {() =>
+              currentUser ? (
+                <PersonalInfoScreen user={currentUser} onSaved={setCurrentUser} />
+              ) : null
+            }
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="ChangePassword"
+            options={({ navigation }) => backToPrevious(navigation, t("changePassword"))}
+          >
+            {({ navigation }) => (
+              <ChangePasswordScreen onDone={() => navigation.goBack()} />
+            )}
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="DeleteAccount"
+            options={({ navigation }) => backToPrevious(navigation, t("deleteAccount"))}
+          >
+            {({ navigation }) => (
+              <DeleteAccountScreen onDeleted={() => handleLogout(navigation)} />
+            )}
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="ForgotPassword"
+            options={({ navigation }) => backToPrevious(navigation, t("resetTitle"))}
+          >
+            {({ navigation, route }) => (
+              <ForgotPasswordScreen
+                initialEmail={route.params?.email}
+                onSignedIn={(user) => {
+                  playIntro();
+                  setCurrentUser(user);
+                  navigation.reset({
+                    index: 0,
+                    routes: [{ name: "MainTabs", params: { user } }],
+                  });
+                }}
+              />
+            )}
           </Stack.Screen>
 
           <Stack.Screen
@@ -535,6 +685,8 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
           </Stack.Screen>
         </Stack.Navigator>
       </NavigationContainer>
+      </ToastProvider>
+      </CartProvider>
     </SafeAreaProvider>
   );
 }

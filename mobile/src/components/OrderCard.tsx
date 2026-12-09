@@ -6,6 +6,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDate } from "../utils/date";
+import CourierPoint from "./CourierPoint";
 import { ProductIcon } from "./ProductIcon";
 import StarRating from "./StarRating";
 import { Text } from "./FixedText";
@@ -130,6 +131,8 @@ export default function OrderCard({
         {t("productsTotal")} {euro(order.subtotal_amount)} • {t("shipping")}{" "}
         {euro(order.shipping_amount)}
       </Text>
+
+      {pickupSale ? <CourierPoint sale={pickupSale} /> : null}
 
       {pickupSale && onHandToCourier ? (
         <Pressable

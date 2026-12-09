@@ -14,6 +14,9 @@ export interface User {
   avatar_url?: string | null;
   onboarding_completed: boolean;
   created_at: string;
+  delivery_address?: string | null;
+  delivery_city?: string | null;
+  delivery_postal_code?: string | null;
 }
 
 export interface Product {
@@ -67,6 +70,8 @@ export interface CatalogSearchItem {
 export interface Batch {
   id: number;
   farm_id: number;
+  farm_name?: string | null;
+  farmer_id?: number | null;
   product_name: string;
   variety?: string | null;
   quality_grade?: string | null;
@@ -131,4 +136,8 @@ export interface FarmerSale extends BuyerOrder {
   buyer_business_name?: string | null;
   /** What the courier's QR opens; only while the order waits for pickup. */
   pickup_url?: string | null;
+  /** Where the farmer takes the order: the courier of the farm's area. */
+  courier_name?: string | null;
+  courier_phone?: string | null;
+  courier_address?: string | null;
 }

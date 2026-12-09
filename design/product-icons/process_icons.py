@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -27,7 +27,8 @@ SIZE = 256
 MARGIN = 0.06  # empty space on each side, as a share of the icon
 WHITE_MIN = 236  # every channel at least this bright...
 WHITE_SPREAD = 18  # ...and close to grey, counts as background white
-HOLE_SHARE = 0.002  # enclosed white patches bigger than this share are removed
+HOLE_SHARE = 0.002  # enclosed white patches bigger than this share are removed...
+HOLE_WHITE = 249  # ...if they are as pure white as the background (garlic is not)
 EXTENSIONS ={".png", ".jpg", ".jpeg", ".webp"}
 
 
@@ -61,7 +62,8 @@ def remove_background(image: Image.Image) -> Image.Image:
             ImageDraw.floodfill(mask, point, 128, thresh=0)
 
     # White closed in by the product (e.g. between cherry stems) is background
-    # too when the patch is big; small white spots (shine) stay.
+    # too when the patch is big and pure white; shine and white produce stay.
+    darkest = ImageChops.darker(ImageChops.darker(*rgb.split()[:2]), rgb.split()[2])
     min_hole = width * height * HOLE_SHARE
     pixels = mask.load()
     for y in range(0, height, 2):
@@ -71,7 +73,11 @@ def remove_background(image: Image.Image) -> Image.Image:
             before = mask.histogram()[200]
             ImageDraw.floodfill(mask, (x, y), 200, thresh=0)
             if mask.histogram()[200] - before >= min_hole:
-                ImageDraw.floodfill(mask, (x, y), 128, thresh=0)
+                patch = mask.point(lambda v: 255 if v == 200 else 0)
+                if ImageStat.Stat(darkest, patch).mean[0] >= HOLE_WHITE:
+                    ImageDraw.floodfill(mask, (x, y), 128, thresh=0)
+                else:
+                    ImageDraw.floodfill(mask, (x, y), 100, thresh=0)
 
     alpha = mask.point(lambda v: 0 if v == 128 else 255)
     # Soften the cut so edges don't look jagged.
