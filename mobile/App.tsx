@@ -34,6 +34,8 @@ import PersonalInfoScreen from "./src/screens/account/PersonalInfoScreen";
 import ChangePasswordScreen from "./src/screens/account/ChangePasswordScreen";
 import DeleteAccountScreen from "./src/screens/account/DeleteAccountScreen";
 import ForgotPasswordScreen from "./src/screens/account/ForgotPasswordScreen";
+import VerificationScreen from "./src/screens/account/VerificationScreen";
+import { clearSearchHistory } from "./src/search/searchHistory";
 import { CartProvider } from "./src/cart/CartContext";
 import { ToastProvider } from "./src/components/Toast";
 import { uiTheme } from "./src/theme/uiTheme";
@@ -87,6 +89,7 @@ type RootStackParamList = {
   ChangePassword: undefined;
   DeleteAccount: undefined;
   ForgotPassword: { email?: string };
+  Verification: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -349,6 +352,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   }
                   onLogout={() => handleLogout(navigation)}
                   onOpenCart={() => navigation.navigate("Cart")}
+                  onOpenVerification={() => navigation.navigate("Verification")}
                   onNavigateAddProduct={({ farms, initialFarmId }) =>
                     navigation.navigate("AddProduct", {
                       farmerId: activeUser.id,
@@ -609,6 +613,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   onOpenPersonalInfo={() => navigation.navigate("PersonalInfo")}
                   onChangePassword={() => navigation.navigate("ChangePassword")}
                   onDeleteAccount={() => navigation.navigate("DeleteAccount")}
+                  onOpenVerification={() => navigation.navigate("Verification")}
                 />
               );
             }}
@@ -626,6 +631,13 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
           </Stack.Screen>
 
           <Stack.Screen
+            name="Verification"
+            options={({ navigation }) => backToPrevious(navigation, t("verificationMenu"))}
+          >
+            {() => <VerificationScreen />}
+          </Stack.Screen>
+
+          <Stack.Screen
             name="ChangePassword"
             options={({ navigation }) => backToPrevious(navigation, t("changePassword"))}
           >
@@ -639,7 +651,12 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
             options={({ navigation }) => backToPrevious(navigation, t("deleteAccount"))}
           >
             {({ navigation }) => (
-              <DeleteAccountScreen onDeleted={() => handleLogout(navigation)} />
+              <DeleteAccountScreen
+                onDeleted={async () => {
+                  if (currentUser) await clearSearchHistory(currentUser.id);
+                  await handleLogout(navigation);
+                }}
+              />
             )}
           </Stack.Screen>
 

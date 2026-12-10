@@ -14,8 +14,11 @@ import OrderCard from "../../components/OrderCard";
 import PickupQrModal from "../../components/PickupQrModal";
 import DeliveryScannerModal from "../../components/DeliveryScannerModal";
 import RatingModal from "../../components/RatingModal";
+import ReportProblemModal from "../../components/ReportProblemModal";
+import SalesCapBanner from "../../components/SalesCapBanner";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLanguage } from "../../i18n/LanguageContext";
-import type { BuyerOrder, FarmerSale } from "../../types";
+import type { BuyerOrder, FarmerSale, VerificationInfo } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
 
 interface OrdersScreenProps {
@@ -24,9 +27,14 @@ interface OrdersScreenProps {
    * "farmer": the purchases made from the user's harvests ("Sales").
    */
   perspective: "buyer" | "farmer";
+  userId: number;
+  /** Farmer: open the verification screen. */
+  onOpenVerification?: () => void;
 }
 
-export default function OrdersScreen({ perspective }: OrdersScreenProps) {
+const promptedKey = (userId: number) => `verifyPrompted:${userId}`;
+
+export default function OrdersScreen({ perspective, userId, onOpenVerification }: OrdersScreenProps) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const isFarmer = perspective === "farmer";
@@ -41,6 +49,20 @@ export default function OrdersScreen({ perspective }: OrdersScreenProps) {
   } | null>(null);
   const [pickupSale, setPickupSale] = useState<FarmerSale | null>(null);
   const [scanningOrder, setScanningOrder] = useState<BuyerOrder | null>(null);
+  const [problemOrder, setProblemOrder] = useState<BuyerOrder | null>(null);
+  const [verification, setVerification] = useState<VerificationInfo | null>(null);
+
+  const handleReportProblem = async (order: BuyerOrder, reason: string) => {
+    if (!order.tracking_token) return;
+    try {
+      await api.reportProblem(order.tracking_token, reason);
+      setProblemOrder(null);
+      Alert.alert(t("reportProblem"), t("reportProblemSent"));
+      void loadOrders(true);
+    } catch (err: any) {
+      Alert.alert(t("error"), err?.message || t("error"));
+    }
+  };
 
   // While the farmer shows the QR, watch for the courier's scan.
   const pickupSaleId = pickupSale?.id;
@@ -115,7 +137,16 @@ export default function OrdersScreen({ perspective }: OrdersScreenProps) {
       else setLoading(true);
 
       try {
-        setOrders(isFarmer ? await api.getMySales() : await api.getMyOrders());
+        if (isFarmer) {
+          const [sales, info] = await Promise.all([
+            api.getMySales(),
+            api.getVerification().catch(() => null),
+          ]);
+          setOrders(sales);
+          setVerification(info);
+        } else {
+          setOrders(await api.getMyOrders());
+        }
       } catch (err: any) {
         Alert.alert(
           t("error"),
@@ -132,6 +163,27 @@ export default function OrdersScreen({ perspective }: OrdersScreenProps) {
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  // Before the first payment (the first completed sale), offer the
+  // verification once. "Later" is fine: only the sales cap enforces it.
+  const hasCompletedSale = orders.some((order) => order.status === "COMPLETED");
+  const unverified = verification?.status === "UNVERIFIED";
+  useEffect(() => {
+    if (!isFarmer || !hasCompletedSale || !unverified || !onOpenVerification) return;
+    let cancelled = false;
+    void (async () => {
+      if (await AsyncStorage.getItem(promptedKey(userId))) return;
+      await AsyncStorage.setItem(promptedKey(userId), "1");
+      if (cancelled) return;
+      Alert.alert(t("verifyPromptTitle"), t("verifyPromptBody"), [
+        { text: t("later"), style: "cancel" },
+        { text: t("verifyAccount"), onPress: onOpenVerification },
+      ]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isFarmer, hasCompletedSale, unverified, onOpenVerification, userId, t]);
 
   if (loading) {
     return (
@@ -162,10 +214,15 @@ export default function OrdersScreen({ perspective }: OrdersScreenProps) {
         />
       }
       ListHeaderComponent={
-        <View style={styles.headerCard}>
-          <Text style={styles.title}>
-            {t(isFarmer ? "salesTitle" : "myOrdersTitle")}
-          </Text>
+        <View style={styles.headerBlock}>
+          <View style={styles.headerCard}>
+            <Text style={styles.title}>
+              {t(isFarmer ? "salesTitle" : "myOrdersTitle")}
+            </Text>
+          </View>
+          {isFarmer && verification ? (
+            <SalesCapBanner info={verification} onVerify={onOpenVerification} />
+          ) : null}
         </View>
       }
       ListEmptyComponent={
@@ -182,6 +239,7 @@ export default function OrdersScreen({ perspective }: OrdersScreenProps) {
           onRate={isFarmer ? undefined : handleRate}
           onHandToCourier={isFarmer ? setPickupSale : undefined}
           onScanDelivery={isFarmer ? undefined : setScanningOrder}
+          onReportProblem={isFarmer ? undefined : setProblemOrder}
         />
       )}
     />
@@ -194,6 +252,11 @@ export default function OrdersScreen({ perspective }: OrdersScreenProps) {
       onSubmit={handleSubmitRating}
     />
     <PickupQrModal sale={pickupSale} onClose={() => setPickupSale(null)} />
+    <ReportProblemModal
+      order={problemOrder}
+      onClose={() => setProblemOrder(null)}
+      onSubmit={handleReportProblem}
+    />
     <DeliveryScannerModal
       visible={!!scanningOrder}
       onClose={() => setScanningOrder(null)}
@@ -216,6 +279,9 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 16,
+    gap: 12,
+  },
+  headerBlock: {
     gap: 12,
   },
   headerCard: {

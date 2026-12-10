@@ -122,6 +122,7 @@ class FarmerProfileResponse(BaseModel):
     farms: list[FarmWithProductsResponse] = []
     rating_average: float | None = None
     rating_count: int = 0
+    is_verified: bool = False
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -131,6 +132,7 @@ class CoverPhotoResponse(BaseModel):
 
 class CatalogSearchItem(BaseModel):
     farmer_id: int
+    farmer_verified: bool = False
     farmer_name: str
     farmer_avatar_url: str | None = None
     farmer_cover_url: str | None = None
@@ -187,6 +189,7 @@ class BatchResponse(BaseModel):
     season_label: str | None = None
     farm_name: str | None = None
     farmer_id: int | None = None
+    farmer_verified: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -205,7 +208,7 @@ class RatingResponse(BaseModel):
 
 
 class ShipmentDisputeRequest(BaseModel):
-    dispute_reason: str
+    dispute_reason: str = Field(max_length=2000)
 
 
 class ShipmentResponse(BaseModel):
@@ -289,6 +292,10 @@ class OrderListItem(OrderResponse):
     shipment_status: ShipmentStatus | None = None
     tracking_token: str | None = None
     my_rating: int | None = None
+    # The courier delivered without a scan: the order completes by itself then,
+    # unless the buyer reports a problem first.
+    auto_complete_at: datetime | None = None
+    dispute_reason: str | None = None
 
 
 class BuyerOrderResponse(OrderListItem):
@@ -331,3 +338,27 @@ class AccountDelete(BaseModel):
     """The password again, so a phone left unlocked cannot delete the account."""
 
     password: str = Field(min_length=1, max_length=128)
+
+
+class VerificationRequest(BaseModel):
+    vat_number: str = Field(min_length=9, max_length=20)
+
+
+class VerificationActivity(BaseModel):
+    code: str
+    description: str
+    primary: bool
+
+
+class VerificationResponse(BaseModel):
+    """The farmer's verification and, while unverified, how much more they can sell."""
+
+    status: str  # UNVERIFIED, PENDING_REVIEW or VERIFIED
+    verified_at: datetime | None = None
+    vat_number: str | None = None
+    registered_name: str | None = None
+    activities: list[VerificationActivity] = []
+    note: str | None = None
+    sales_total: Decimal
+    sales_limit: Decimal | None = None
+    sales_remaining: Decimal | None = None

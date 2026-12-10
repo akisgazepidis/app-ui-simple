@@ -47,6 +47,17 @@ export async function toggleSavedFarmer(
   return !exists;
 }
 
+/** The user's saved (favorite) farmers, newest first. */
+export async function loadSavedFarmers(userId: number): Promise<SavedFarmer[]> {
+  try {
+    const raw = await AsyncStorage.getItem(getStorageKey(userId));
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function isFarmerSaved(
   userId: number,
   farmerId: number

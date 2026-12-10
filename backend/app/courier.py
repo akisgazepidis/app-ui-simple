@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import ALGORITHM, SECRET_KEY, verify_password
 from app.db import get_db
+from app.autocomplete import AUTO_COMPLETE_DAYS
 from app.models import Courier, Farm, HarvestBatch, Order, OrderStatus, Shipment, ShipmentStatus, User
 
 router = APIRouter(include_in_schema=False)
@@ -241,6 +242,8 @@ def _stage(shipment: Shipment, order: Order) -> tuple[str, str]:
         return "Προς παραλαβή", "pending"
     if shipment.status == ShipmentStatus.ACCEPTED:
         return "Ολοκληρώθηκε", "done"
+    if shipment.status == ShipmentStatus.DELIVERED:
+        return "Παραδόθηκε", "done"
     return "Σε μεταφορά", "transit"
 
 
@@ -435,7 +438,10 @@ def my_deliveries(request: Request, db: Session = Depends(get_db)):
     parcels = _parcels(rows)
 
     def is_active(parcel) -> bool:
-        return any(s.status in IN_TRANSIT and o.status not in CLOSED_ORDERS for s, o, _b, _f in parcel)
+        return any(
+            s.status in IN_TRANSIT and s.status != ShipmentStatus.DELIVERED and o.status not in CLOSED_ORDERS
+            for s, o, _b, _f in parcel
+        )
 
     def is_to_pick_up(parcel) -> bool:
         return any(
@@ -446,8 +452,12 @@ def my_deliveries(request: Request, db: Session = Depends(get_db)):
     to_pick_up = sorted((p for p in parcels if is_to_pick_up(p)), key=lambda p: p[0][0].id)
     active = [p for p in parcels if is_active(p)]
     done = sorted(
-        (p for p in parcels if not is_active(p) and any(r[0].status == ShipmentStatus.ACCEPTED for r in p)),
-        key=lambda p: p[0][0].delivery_scanned_at or p[0][0].dropoff_scanned_at or datetime.min.replace(tzinfo=timezone.utc),
+        (
+            p for p in parcels
+            if not is_active(p)
+            and any(r[0].status in {ShipmentStatus.ACCEPTED, ShipmentStatus.DELIVERED} for r in p)
+        ),
+        key=lambda p: p[0][0].delivery_scanned_at or p[0][0].delivered_at or p[0][0].dropoff_scanned_at or datetime.min.replace(tzinfo=timezone.utc),
         reverse=True,
     )[:20]
 
@@ -479,14 +489,15 @@ def my_deliveries(request: Request, db: Session = Depends(get_db)):
 
     def done_line(shipment: Shipment, order: Order) -> str:
         parts = [order.delivery_name or ""]
-        if shipment.delivery_scanned_at:
-            parts.append(shipment.delivery_scanned_at.strftime("%-d/%-m/%Y"))
+        when = shipment.delivery_scanned_at or shipment.delivered_at
+        if when:
+            parts.append(when.strftime("%-d/%-m/%Y"))
         return " · ".join(_e(p) for p in parts if p)
 
     done_html = "".join(
         f"""
 <div class="card">
-  <div class="row"><span class="muted">{done_line(parcel[0][0], parcel[0][1])}</span><span class="badge done">Ολοκληρώθηκε</span></div>
+  <div class="row"><span class="muted">{done_line(parcel[0][0], parcel[0][1])}</span><span class="badge done">{_e(_parcel_stage(parcel)[0])}</span></div>
   {_products_html(parcel)}
 </div>"""
         for parcel in done
@@ -528,12 +539,27 @@ def delivery_qr(shipment_id: int, request: Request, db: Session = Depends(get_db
     ).all() if shipment.pickup_code else [first]
 
     in_transit = any(s.status in IN_TRANSIT and o.status not in CLOSED_ORDERS for s, o, _b, _f in rows)
-    if in_transit:
+    delivered = in_transit and all(
+        s.status == ShipmentStatus.DELIVERED for s, o, _b, _f in rows if o.status not in CLOSED_ORDERS
+    )
+    if delivered:
+        extra = f"""
+<div class="notice">Σημείωσες την παράδοση χωρίς σάρωση. Η αγορά ολοκληρώνεται αυτόματα σε {AUTO_COMPLETE_DAYS} μέρες, εκτός αν ο παραλήπτης αναφέρει πρόβλημα.</div>
+<div class="card">
+  <p>Ο παραλήπτης μπορεί ακόμα να σαρώσει το QR για να ολοκληρωθεί αμέσως.</p>
+  <div class="qr">{_qr_svg(DELIVERY_QR_PREFIX + shipment.delivery_code)}</div>
+</div>"""
+    elif in_transit:
         extra = f"""
 <div class="card">
   <p>Δείξε αυτό το QR στον παραλήπτη. Το σαρώνει από την εφαρμογή και η αγορά ολοκληρώνεται.</p>
   <div class="qr">{_qr_svg(DELIVERY_QR_PREFIX + shipment.delivery_code)}</div>
-</div>"""
+</div>
+<form method="post" action="/courier/shipments/{shipment.id}/delivered" class="card"
+      onsubmit="return confirm('Παρέδωσες τα προϊόντα στον παραλήπτη χωρίς να σαρώσει το QR;');">
+  <p class="muted">Ο παραλήπτης δεν μπορεί να σαρώσει; Σημείωσε ότι τα παρέδωσες. Η αγορά ολοκληρώνεται αυτόματα σε {AUTO_COMPLETE_DAYS} μέρες, εκτός αν αναφέρει πρόβλημα.</p>
+  <button class="btn secondary" type="submit">Παραδόθηκε χωρίς σάρωση</button>
+</form>"""
     elif any(s.status == ShipmentStatus.ACCEPTED for s, _o, _b, _f in rows):
         extra = "<div class='notice'>Ο παραλήπτης επιβεβαίωσε την παράδοση.</div>"
     elif any(s.status == ShipmentStatus.PENDING_DROPOFF and o.status not in CLOSED_ORDERS for s, o, _b, _f in rows):
@@ -546,6 +572,45 @@ def delivery_qr(shipment_id: int, request: Request, db: Session = Depends(get_db
 
     body = f"<h1>QR παράδοσης</h1>{_summary(rows, with_recipient=True)}{extra}"
     return _page("QR παράδοσης", body, courier)
+
+
+@router.post("/courier/shipments/{shipment_id}/delivered")
+def mark_delivered(shipment_id: int, request: Request, db: Session = Depends(get_db)):
+    """The courier handed the parcel over, but the buyer did not scan."""
+    if not _same_origin(request):
+        return _page("Σφάλμα", "<h1>Μη έγκυρο αίτημα</h1>", status_code=403)
+    courier = _current_courier(request, db)
+    if not courier:
+        return RedirectResponse("/courier/login", status_code=303)
+
+    first = db.execute(
+        select(Shipment).where(Shipment.id == shipment_id, Shipment.courier_id == courier.id)
+    ).scalar_one_or_none()
+    if first is None:
+        return _not_found(courier)
+
+    rows = db.execute(
+        select(Shipment, Order)
+        .join(Order, Order.id == Shipment.order_id)
+        .where(
+            Shipment.courier_id == courier.id,
+            (Shipment.pickup_code == first.pickup_code) if first.pickup_code else (Shipment.id == first.id),
+        )
+        .order_by(Shipment.id)
+        .with_for_update()
+    ).all()
+    now = datetime.now(timezone.utc)
+    marked = []
+    for shipment, order in rows:
+        if shipment.status in {ShipmentStatus.DROPPED_OFF, ShipmentStatus.OUT_FOR_DELIVERY} and order.status not in CLOSED_ORDERS:
+            shipment.status = ShipmentStatus.DELIVERED
+            shipment.delivered_at = now
+            order.status = OrderStatus.DELIVERED
+            marked.append(shipment.id)
+    db.commit()
+    if marked:
+        logger.info("Courier {} delivered shipments {} without a scan", courier.id, marked)
+    return RedirectResponse(f"/courier/shipments/{shipment_id}", status_code=303)
 
 
 # ---------------------------------------------------------------- pickup

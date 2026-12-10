@@ -7,6 +7,7 @@ from botocore.exceptions import ClientError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from fastapi import File, UploadFile
 
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, status, Response
 from fastapi.security import OAuth2PasswordRequestForm
@@ -36,6 +37,8 @@ from app.models import (
 )
 from app.push import new_order_messages, notify_farmers_of_orders
 from app.account import router as account_router
+from app.verification import check_sales_cap, router as verification_router
+from app.autocomplete import auto_complete_at, run_auto_complete_forever
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from app.schemas import (
@@ -210,12 +213,15 @@ def _authorize_shipment_access(db: Session, order: Order, current_user: User) ->
 async def lifespan(_app: FastAPI):
     logger.info("Creating database tables if not present...")
     Base.metadata.create_all(bind=engine)
+    auto_complete = asyncio.create_task(run_auto_complete_forever())
     yield
+    auto_complete.cancel()
 
 
 app = FastAPI(title="Farm-to-Business MVP API", lifespan=lifespan)
 app.include_router(courier_router)
 app.include_router(account_router)
+app.include_router(verification_router)
 
 
 @app.get("/health")
@@ -714,6 +720,14 @@ def _place_orders(
         elif line.quantity_kg < batch.min_order_kg:
             fail(400, batch, "Quantity below minimum order")
 
+    # Unverified farmers can sell up to a cap (app/verification.py).
+    per_farmer: dict[int, tuple[str, Decimal]] = {}
+    for line in lines:
+        batch, farm = found[line.batch_id]
+        name, amount = per_farmer.get(farm.owner_id, (farm.name, Decimal("0")))
+        per_farmer[farm.owner_id] = (name, amount + money(line.quantity_kg * batch.starting_price_per_kg))
+    check_sales_cap(db, per_farmer)
+
     delivery = _clean_delivery(delivery)
     parcels: dict[int, tuple[str, str, int | None]] = {}
     orders: list[Order] = []
@@ -858,6 +872,8 @@ def _order_list_item(
         "shipment_status": shipment.status if shipment else None,
         "tracking_token": shipment.tracking_token if shipment else None,
         "my_rating": rating.stars if rating else None,
+        "auto_complete_at": auto_complete_at(shipment, order),
+        "dispute_reason": shipment.dispute_reason if shipment else None,
     }
 
 
@@ -1042,7 +1058,7 @@ def dispute_shipment(
     current_user: User = Depends(get_current_user),
 ):
     if not payload.dispute_reason.strip():
-        raise HTTPException(status_code=400, detail="Dispute reason cannot be empty")
+        raise HTTPException(status_code=400, detail="Γράψε ποιο είναι το πρόβλημα.")
 
     try:
         shipment = db.execute(
@@ -1059,11 +1075,13 @@ def dispute_shipment(
 
         _authorize_shipment_access(db, order, current_user)
 
-        if order.status in {OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.DELIVERED} or shipment.status == ShipmentStatus.DELIVERED:
-            raise HTTPException(status_code=400, detail="Cannot dispute delivered, completed, or cancelled shipment")
+        # A problem can be reported until the order is complete: on the way, or
+        # delivered without a scan (that stops it completing by itself).
+        if order.status in {OrderStatus.COMPLETED, OrderStatus.CANCELLED} or shipment.status == ShipmentStatus.ACCEPTED:
+            raise HTTPException(status_code=400, detail="Η παραγγελία έχει ολοκληρωθεί· δεν μπορεί να αναφερθεί πρόβλημα.")
 
         if order.status == OrderStatus.DISPUTED or shipment.dispute_reason:
-            raise HTTPException(status_code=400, detail="Order is already disputed")
+            raise HTTPException(status_code=400, detail="Έχεις ήδη αναφέρει πρόβλημα για αυτή την παραγγελία.")
 
         shipment.dispute_reason = payload.dispute_reason.strip()
         order.status = OrderStatus.DISPUTED
@@ -1143,6 +1161,7 @@ def get_farmer_profile(farmer_id: int, db: Session = Depends(get_db)):
         update={
             "rating_average": round(float(average), 2) if average is not None else None,
             "rating_count": count,
+            "is_verified": farmer.is_verified,
         }
     )
 
@@ -1184,6 +1203,7 @@ def search_catalog(
     return [
         CatalogSearchItem(
             farmer_id=user.id,
+            farmer_verified=user.is_verified,
             farmer_name=user.full_name,
             farmer_avatar_url=user.avatar_url,
             farmer_cover_url=user.cover_url,

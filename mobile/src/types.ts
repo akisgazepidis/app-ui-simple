@@ -51,10 +51,13 @@ export interface FarmerProfile {
   /** Mean of the buyers' 1-5 star ratings; null until someone rates. */
   rating_average?: number | null;
   rating_count?: number;
+  /** Checked against the tax registry: shows the "verified" badge. */
+  is_verified?: boolean;
 }
 
 export interface CatalogSearchItem {
   farmer_id: number;
+  farmer_verified?: boolean;
   farmer_name: string;
   farmer_avatar_url?: string | null;
   farmer_cover_url?: string | null;
@@ -72,6 +75,7 @@ export interface Batch {
   farm_id: number;
   farm_name?: string | null;
   farmer_id?: number | null;
+  farmer_verified?: boolean;
   product_name: string;
   variety?: string | null;
   quality_grade?: string | null;
@@ -129,6 +133,25 @@ export interface BuyerOrder extends Order {
   tracking_token?: string | null;
   /** The buyer's 1-5 star rating of the farmer for this order. */
   my_rating?: number | null;
+  /** Delivered without the buyer's scan: completes by itself at this time,
+   * unless the buyer reports a problem first. */
+  auto_complete_at?: string | null;
+  dispute_reason?: string | null;
+}
+
+export type VerificationStatus = "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED";
+
+/** The farmer's verification and, while unverified, how much more they can sell. */
+export interface VerificationInfo {
+  status: VerificationStatus;
+  verified_at?: string | null;
+  vat_number?: string | null;
+  registered_name?: string | null;
+  activities: { code: string; description: string; primary: boolean }[];
+  note?: string | null;
+  sales_total: string;
+  sales_limit?: string | null;
+  sales_remaining?: string | null;
 }
 
 export interface FarmerSale extends BuyerOrder {

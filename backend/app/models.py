@@ -106,6 +106,20 @@ class User(Base):
     delivery_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     delivery_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     delivery_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Farmer verification against the tax registry (see app/verification.py):
+    # UNVERIFIED, PENDING_REVIEW (the platform checks it by hand) or VERIFIED.
+    verification_status: Mapped[str] = mapped_column(
+        String(20), default="UNVERIFIED", server_default="UNVERIFIED", nullable=False
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # What the registry said: the registered name and activity codes (ΚΑΔ, JSON).
+    verification_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    verification_kads: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    @property
+    def is_verified(self) -> bool:
+        return self.verification_status == "VERIFIED"
 
 
 class Farm(Base):
@@ -176,6 +190,10 @@ class HarvestBatch(Base):
     @property
     def farmer_id(self) -> int | None:
         return self.farm.owner_id if self.farm else None
+
+    @property
+    def farmer_verified(self) -> bool:
+        return bool(self.farm and self.farm.owner and self.farm.owner.is_verified)
 
 
 class Bid(Base):
@@ -279,6 +297,9 @@ class Shipment(Base):
     delivery_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The courier handed it over but the buyer did not scan: the order then
+    # completes by itself a few days later, unless the buyer reports a problem.
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     order: Mapped["Order"] = relationship(back_populates="shipment")

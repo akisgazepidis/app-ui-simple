@@ -14,6 +14,8 @@ interface SettingsScreenProps {
   onOpenPersonalInfo: () => void;
   onChangePassword: () => void;
   onDeleteAccount: () => void;
+  /** Farmers only: verify the account. */
+  onOpenVerification?: () => void;
 }
 
 export default function SettingsScreen({
@@ -23,6 +25,7 @@ export default function SettingsScreen({
   onOpenPersonalInfo,
   onChangePassword,
   onDeleteAccount,
+  onOpenVerification,
 }: SettingsScreenProps) {
   const { language, changeLanguage, t } = useLanguage();
   const navigation = useNavigation();
@@ -54,6 +57,9 @@ export default function SettingsScreen({
         {menuRow("person-outline", t("accountPersonalInfo"), onOpenPersonalInfo)}
         {menuRow("heart-outline", t("savedFarmers"), onOpenSavedFarmers)}
         {menuRow("key-outline", t("changePassword"), onChangePassword)}
+        {user.farmer_enabled && onOpenVerification
+          ? menuRow("shield-checkmark-outline", t("verificationMenu"), onOpenVerification)
+          : null}
 
         <View style={styles.languageRow}>
           <View style={styles.menuRowLeft}>

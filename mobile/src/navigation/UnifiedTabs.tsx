@@ -14,6 +14,7 @@ import OrdersScreen from "../screens/shared/OrdersScreen";
 import FarmerProfileScreen from "../screens/farmer/FarmerProfileScreen";
 import FarmerCropScreen from "../screens/farmer/FarmerCropScreen";
 import CategoryHarvestsScreen from "../screens/buyer/CategoryHarvestsScreen";
+import SearchScreen from "../screens/buyer/SearchScreen";
 import type { Batch, CatalogSearchItem, Farm, Product, User } from "../types";
 import type { EarthCategory } from "../data/earthProductCategories";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -33,6 +34,8 @@ interface UnifiedTabsProps {
   onOpenProfile: () => void;
   onLogout: () => Promise<void> | void;
   onOpenCart: () => void;
+  /** Farmer: the verification screen (badge, no sales cap). */
+  onOpenVerification: () => void;
   onNavigateAddProduct: (params: {
     farms: Farm[];
     initialFarmId: number;
@@ -59,6 +62,7 @@ export default function UnifiedTabs({
   onOpenProfile,
   onLogout,
   onOpenCart,
+  onOpenVerification,
   onNavigateAddProduct,
   onNavigateAddBatch,
   onEditBatch,
@@ -123,6 +127,8 @@ export default function UnifiedTabs({
   const [selectedCategory, setSelectedCategory] =
     useState<EarthCategory | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  // The full-screen search box with the recent searches.
+  const [searchOpen, setSearchOpen] = useState(false);
   const [selectedHarvestProduct, setSelectedHarvestProduct] = useState<
     string | null
   >(null);
@@ -130,6 +136,7 @@ export default function UnifiedTabs({
   const showResults = !!(selectedCategory || searchQuery || selectedHarvestProduct);
 
   const closeResults = () => {
+    setSearchOpen(false);
     setSelectedCategory(null);
     setSearchQuery(null);
     setSelectedHarvestProduct(null);
@@ -218,7 +225,17 @@ export default function UnifiedTabs({
       ) : null}
 
       <View style={styles.screenArea}>
-        {activeScreen === "home" && showResults ? (
+        {activeScreen === "home" && searchOpen ? (
+          <SearchScreen
+            userId={user.id}
+            onBack={() => setSearchOpen(false)}
+            onSelectFarmer={onSelectFarmer}
+            onSearch={(query) => {
+              setSearchQuery(query);
+              setSearchOpen(false);
+            }}
+          />
+        ) : activeScreen === "home" && showResults ? (
           <CategoryHarvestsScreen
             key={
               searchQuery
@@ -248,7 +265,7 @@ export default function UnifiedTabs({
             onOpenCart={onOpenCart}
             onActivateFarmer={onActivateFarmer}
             onSelectCategory={setSelectedCategory}
-            onSubmitSearch={setSearchQuery}
+            onOpenSearch={() => setSearchOpen(true)}
             onSelectHarvestProduct={setSelectedHarvestProduct}
             {...modeToggle}
           />
@@ -262,7 +279,7 @@ export default function UnifiedTabs({
         ) : null}
 
         {activeScreen === "my-orders" ? (
-          <OrdersScreen perspective="buyer" />
+          <OrdersScreen perspective="buyer" userId={user.id} />
         ) : null}
 
         {activeScreen === "farm" ? (
@@ -290,7 +307,11 @@ export default function UnifiedTabs({
         ) : null}
 
         {activeScreen === "sales" ? (
-          <OrdersScreen perspective="farmer" />
+          <OrdersScreen
+            perspective="farmer"
+            userId={user.id}
+            onOpenVerification={onOpenVerification}
+          />
         ) : null}
       </View>
 

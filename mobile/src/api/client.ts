@@ -6,6 +6,7 @@ import type {
   Order,
   Product,
   User,
+  VerificationInfo,
 } from "../types";
 import { File as ExpoFile } from "expo-file-system";
 
@@ -126,6 +127,22 @@ export const api = {
 
   /** Buy directly from a harvest. The purchase is final. */
   /** The whole cart at once: every lot is bought, or none is. */
+  getVerification: () => request<VerificationInfo>("/profile/me/verification"),
+
+  /** Checks the ΑΦΜ in ΑΑΔΕ's registry: verified, or waiting for a manual check. */
+  verifyMe: (vatNumber: string) =>
+    request<VerificationInfo>("/profile/me/verification", {
+      method: "POST",
+      body: JSON.stringify({ vat_number: vatNumber }),
+    }),
+
+  /** The buyer reports a problem with an order (stops it completing by itself). */
+  reportProblem: (trackingToken: string, reason: string) =>
+    request<unknown>(`/shipments/${encodeURIComponent(trackingToken)}/dispute`, {
+      method: "POST",
+      body: JSON.stringify({ dispute_reason: reason }),
+    }),
+
   changePassword: async (currentPassword: string, newPassword: string) => {
     await request<void>("/profile/me/password", {
       method: "POST",

@@ -26,6 +26,7 @@ import {
 } from "../../components/QualityBadge";
 import { qualityLabel } from "../../utils/batchLabels";
 import CartButton from "../../components/CartButton";
+import VerifiedBadge from "../../components/VerifiedBadge";
 import { ProductIcon } from "../../components/ProductIcon";
 import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, CatalogSearchItem } from "../../types";
@@ -66,6 +67,7 @@ interface FarmerResult {
   coverUrl?: string | null;
   region: string;
   products: string[];
+  verified: boolean;
 }
 
 const GRID_GAP = 10;
@@ -225,6 +227,7 @@ export default function CategoryHarvestsScreen({
           coverUrl: item.farmer_cover_url,
           region: item.region,
           products: [item.product_name],
+          verified: !!item.farmer_verified,
         });
       }
     }
@@ -411,9 +414,12 @@ export default function CategoryHarvestsScreen({
                     )}
 
                     <View style={styles.gridInfo}>
-                      <Text style={styles.gridTitle} numberOfLines={1}>
-                        {farmer.name}
-                      </Text>
+                      <View style={styles.nameRow}>
+                        <Text style={[styles.gridTitle, styles.titleShrink]} numberOfLines={1}>
+                          {farmer.name}
+                        </Text>
+                        {farmer.verified ? <VerifiedBadge compact /> : null}
+                      </View>
                       <Text style={styles.gridMeta} numberOfLines={1}>
                         {farmer.region}
                       </Text>
@@ -462,10 +468,13 @@ export default function CategoryHarvestsScreen({
                         {Number(batch.starting_price_per_kg ?? 0).toFixed(2)} €/kg
                       </Text>
                       <View style={styles.gridFarmBadgeWrap}>
-                        <Text style={styles.gridFarmBadge} numberOfLines={2}>
-                          {farmInfoById.get(batch.farm_id)?.farm_name ??
-                            `${t("farm")} #${batch.farm_id}`}
-                        </Text>
+                        <View style={styles.gridFarmBadge}>
+                          {batch.farmer_verified ? <VerifiedBadge compact /> : null}
+                          <Text style={styles.gridFarmBadgeText} numberOfLines={2}>
+                            {farmInfoById.get(batch.farm_id)?.farm_name ??
+                              `${t("farm")} #${batch.farm_id}`}
+                          </Text>
+                        </View>
                       </View>
                     </View>
 
@@ -478,19 +487,14 @@ export default function CategoryHarvestsScreen({
                       <Text style={[styles.gridTitle, styles.gridBatchTitle]} numberOfLines={1}>
                         {batch.product_name}
                       </Text>
-                      <View style={styles.titleRow}>
-                        <Text
-                          style={[styles.gridMeta, styles.titleShrink, styles.gridVariety]}
-                          numberOfLines={1}
-                        >
-                          {batch.variety || "\u00A0"}
-                        </Text>
-                        {batch.quality_grade ? (
-                          <Text style={styles.gridQuality} numberOfLines={1}>
-                            {t("quality")}: {qualityLabel(batch.quality_grade)}
-                          </Text>
-                        ) : null}
-                      </View>
+                      <Text style={[styles.gridMeta, styles.gridVariety]} numberOfLines={1}>
+                        {batch.variety ? `${t("variety")}: ${batch.variety}` : "\u00A0"}
+                      </Text>
+                      <Text style={styles.gridQuality} numberOfLines={1}>
+                        {batch.quality_grade
+                          ? `${t("quality")}: ${qualityLabel(batch.quality_grade)}`
+                          : "\u00A0"}
+                      </Text>
                       <View style={styles.titleRow}>
                         <Text style={[styles.gridMeta, styles.titleShrink]} numberOfLines={1}>
                           {formatDate(batch.harvest_date) || "\u00A0"}
@@ -693,12 +697,12 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   gridVariety: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "700",
     color: uiTheme.colors.text,
   },
   gridQuality: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "700",
     color: uiTheme.colors.text,
   },
@@ -717,14 +721,26 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   gridFarmBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    maxWidth: "100%",
     overflow: "hidden",
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#15803d",
     backgroundColor: "#dcfce7",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+  },
+  gridFarmBadgeText: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#15803d",
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   gridInfo: {
     gap: 3,

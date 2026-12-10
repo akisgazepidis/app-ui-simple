@@ -23,6 +23,7 @@ import { qualityLabel } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
+import VerifiedBadge from "../../components/VerifiedBadge";
 import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
 import { getGreekRegionalUnit } from "../../data/greeceRegions";
 import type { GreekRegionalUnit } from "../../data/greeceRegions";
@@ -746,6 +747,7 @@ export default function FarmerProfileScreen({
 
             <View style={styles.heroInfo}>
               <Text style={styles.heroName}>{profile.full_name}</Text>
+              {profile.is_verified ? <VerifiedBadge style={styles.heroVerified} /> : null}
 
               <View style={styles.heroRatingRow}>
                 <StarRating
@@ -1566,6 +1568,10 @@ const styles = StyleSheet.create({
     maxWidth: "85%",
     flexShrink: 1,
     gap: 4,
+  },
+  heroVerified: {
+    marginTop: 4,
+    backgroundColor: "rgba(255, 255, 255, 0.92)",
   },
   heroName: {
     fontFamily:

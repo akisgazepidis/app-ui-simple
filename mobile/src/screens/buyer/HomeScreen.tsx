@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { formatDate } from "../../utils/date";
-import { Text, TextInput } from "../../components/FixedText";
+import { Text } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import FruitTreeIcon from "../../components/FruitTreeIcon";
@@ -48,8 +48,8 @@ interface BuyerCatalogScreenProps {
   mode?: AppMode;
   onChangeMode?: (mode: AppMode) => void;
   onSelectCategory?: (category: EarthCategory) => void;
-  /** Opens the search results screen with the typed text. */
-  onSubmitSearch?: (query: string) => void;
+  /** Opens the search screen (recent searches, then the results). */
+  onOpenSearch?: () => void;
   /** A harvest card opens the results screen for its product. */
   onSelectHarvestProduct?: (productName: string) => void;
 }
@@ -93,17 +93,15 @@ export default function BuyerCatalogScreen({
   mode,
   onChangeMode,
   onSelectCategory,
-  onSubmitSearch,
+  onOpenSearch,
 }: BuyerCatalogScreenProps) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const categoryPillWidth = Math.min(82, (width - 32 - CATEGORY_PILL_GAP*4) / 5);
 
-  const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState<EarthCategory | null>(null);
-  const [items, setItems] = useState<CatalogSearchItem[]>([]);
   const [allCatalogItems, setAllCatalogItems] =
     useState<CatalogSearchItem[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -149,7 +147,6 @@ export default function BuyerCatalogScreen({
           (farmerProfile?.farms ?? []).map((farm) => farm.id)
         );
 
-        setItems(results);
         setBatches(
           batchResults.filter((batch) => !ownFarmIds.has(batch.farm_id))
         );
@@ -170,15 +167,6 @@ export default function BuyerCatalogScreen({
     void runSearch("");
   }, [runSearch]);
 
-  const handleSubmitSearch = () => {
-    const trimmed = query.trim();
-
-    if (onSubmitSearch && trimmed) {
-      onSubmitSearch(trimmed);
-    } else {
-      void runSearch(query);
-    }
-  };
 
   const handleSelectCategoryPill = (category: EarthCategory) => {
     setSelectedCategory((current) =>
@@ -187,7 +175,7 @@ export default function BuyerCatalogScreen({
   };
 
   const farmerSuggestions = useMemo(() => {
-    const source = (query.trim() ? items : allCatalogItems).filter(
+    const source = allCatalogItems.filter(
       (item) => !user.farmer_enabled || item.farmer_id !== user.id
     );
 
@@ -203,7 +191,7 @@ export default function BuyerCatalogScreen({
     }
 
     return unique;
-  }, [query, items, allCatalogItems, user.farmer_enabled, user.id]);
+  }, [allCatalogItems, user.farmer_enabled, user.id]);
 
   useEffect(() => {
     let isMounted = true;
@@ -390,39 +378,21 @@ export default function BuyerCatalogScreen({
         </Pressable>
       )}
 
-      <View style={styles.searchCard}>
+      <Pressable
+        style={styles.searchCard}
+        onPress={onOpenSearch}
+        accessibilityRole="search"
+        accessibilityLabel={t("catalogSearchPlaceholder")}
+      >
         <View style={styles.searchRow}>
-          <TextInput
-            style={[styles.input, styles.searchInput]}
-            placeholder={t("catalogSearchPlaceholder")}
-            placeholderTextColor={uiTheme.colors.muted}
-            value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              if (selectedCategory && text.trim().length > 0) {
-                setSelectedCategory(null);
-              }
-            }}
-            onSubmitEditing={handleSubmitSearch}
-            returnKeyType="search"
-            keyboardType="default"
-            autoCorrect={false}
-            autoCapitalize="none"
-            clearButtonMode="while-editing"
-          />
-          <Pressable
-            style={[styles.searchBtn, loading && styles.btnDisabled]}
-            onPress={handleSubmitSearch}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Ionicons name="search" size={19} color="#fff" />
-            )}
-          </Pressable>
+          <Text style={[styles.input, styles.searchInput, styles.searchPlaceholder]} numberOfLines={1}>
+            {t("catalogSearchPlaceholder")}
+          </Text>
+          <View style={styles.searchBtn}>
+            <Ionicons name="search" size={19} color="#fff" />
+          </View>
         </View>
-      </View>
+      </Pressable>
 
       <View style={styles.sectionBlock}>
         <ScrollView
@@ -617,6 +587,9 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+  },
+  searchPlaceholder: {
+    color: uiTheme.colors.muted,
   },
   searchBtn: {
     width: 42,

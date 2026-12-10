@@ -51,6 +51,8 @@ interface OrderCardProps {
   onHandToCourier?: (sale: FarmerSale) => void;
   /** Buyer: scan the courier's delivery QR. */
   onScanDelivery?: (order: BuyerOrder) => void;
+  /** Buyer: something is wrong with the order (on its way or delivered). */
+  onReportProblem?: (order: BuyerOrder) => void;
 }
 
 const IN_TRANSIT_SHIPMENTS = new Set(["DROPPED_OFF", "OUT_FOR_DELIVERY", "DELIVERED"]);
@@ -63,6 +65,7 @@ export default function OrderCard({
   onRate,
   onHandToCourier,
   onScanDelivery,
+  onReportProblem,
 }: OrderCardProps) {
   const { t } = useLanguage();
   const status = getStatusInfo(order);
@@ -77,6 +80,12 @@ export default function OrderCard({
     perspective === "buyer" &&
     !!onScanDelivery &&
     isOpen &&
+    IN_TRANSIT_SHIPMENTS.has(order.shipment_status ?? "");
+  const canReport =
+    perspective === "buyer" &&
+    !!onReportProblem &&
+    isOpen &&
+    order.status !== "COMPLETED" &&
     IN_TRANSIT_SHIPMENTS.has(order.shipment_status ?? "");
   const counterparty =
     perspective === "farmer" && "buyer_name" in order
@@ -145,6 +154,27 @@ export default function OrderCard({
         </Pressable>
       ) : null}
 
+      {order.auto_complete_at && isOpen ? (
+        <View style={styles.notice}>
+          <Ionicons name="time-outline" size={18} color="#92400e" />
+          <Text style={styles.noticeText}>
+            {t(perspective === "buyer" ? "autoCompleteBuyer" : "autoCompleteFarmer").replace(
+              "{date}",
+              formatDate(order.auto_complete_at)
+            )}
+          </Text>
+        </View>
+      ) : null}
+
+      {order.status === "DISPUTED" && order.dispute_reason ? (
+        <View style={[styles.notice, styles.problemNotice]}>
+          <Ionicons name="alert-circle-outline" size={18} color="#b91c1c" />
+          <Text style={[styles.noticeText, styles.problemText]}>
+            {t(perspective === "buyer" ? "problemReportedBuyer" : "problemReportedFarmer")}: {order.dispute_reason}
+          </Text>
+        </View>
+      ) : null}
+
       {canScanDelivery ? (
         <Pressable
           style={({ pressed }) => [styles.actionBtn, pressed && styles.actionBtnPressed]}
@@ -153,6 +183,17 @@ export default function OrderCard({
         >
           <Ionicons name="scan-outline" size={20} color="#ffffff" />
           <Text style={styles.actionBtnText}>{t("receivedScan")}</Text>
+        </Pressable>
+      ) : null}
+
+      {canReport ? (
+        <Pressable
+          style={({ pressed }) => [styles.reportBtn, pressed && styles.actionBtnPressed]}
+          onPress={() => onReportProblem?.(order)}
+          accessibilityRole="button"
+        >
+          <Ionicons name="alert-circle-outline" size={18} color="#b91c1c" />
+          <Text style={styles.reportBtnText}>{t("reportProblem")}</Text>
         </Pressable>
       ) : null}
 
@@ -277,5 +318,39 @@ const styles = StyleSheet.create({
   meta: {
     fontSize: 12,
     color: uiTheme.colors.muted,
+  },
+  notice: {
+    flexDirection: "row",
+    gap: 8,
+    padding: 10,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: "#fef3c7",
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#92400e",
+  },
+  problemNotice: {
+    backgroundColor: "#fee2e2",
+  },
+  problemText: {
+    color: "#991b1b",
+  },
+  reportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: uiTheme.radius.pill,
+    borderWidth: 1,
+    borderColor: "#fca5a5",
+  },
+  reportBtnText: {
+    color: "#b91c1c",
+    fontSize: 14,
+    fontWeight: "700",
   },
 });
