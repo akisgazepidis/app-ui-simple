@@ -220,20 +220,17 @@ docker exec -it farm_b2b_api python scripts/verification_admin.py unverify --ema
 
 ## Αλλαγές στη βάση
 
-Το `create_all` φτιάχνει μόνο **νέους πίνακες**. Μια νέα στήλη σε υπάρχοντα πίνακα θέλει `ALTER TABLE` με το χέρι:
+Το σχήμα της βάσης το διαχειρίζεται το **Alembic** (`backend/alembic/`). Κάθε αλλαγή (νέος πίνακας, νέα στήλη, νέα τιμή enum) γράφεται ως migration και δεν γίνεται πια με το χέρι.
 
 ```bash
-docker exec farm_b2b_db psql -U <POSTGRES_USER> -d <POSTGRES_DB> -c "ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...;"
+# Φέρνει τη βάση στην τελευταία έκδοση. Το τρέχει και το docker compose πριν ξεκινήσει το API.
+poetry run python -m app.migrate        # από το backend/ με PYTHONPATH=. ή μέσα στο container
+
+# Νέο migration από αλλαγές στο backend/app/models.py (έλεγξε το αρχείο που βγαίνει):
+cd backend && PYTHONPATH=. poetry run alembic revision --autogenerate -m "τι αλλάζει"
 ```
 
-Όσα έχουν γίνει μέχρι τώρα:
-- `users.tokens_valid_after`;
-- `users.seller_type`;
-- `farms.area_stremmata`;
-- `products.certifications`;
-- `backend/scripts/001_add_shipment_status_accepted.sql`.
-
-Πριν το ανέβασμα σε server πρέπει να μπει κανονικό σύστημα migrations, π.χ. Alembic.
+Η υπάρχουσα βάση σου (φτιαγμένη πριν τα migrations) μαρκάρεται αυτόματα ως «baseline `0001`» την πρώτη φορά και δεν χάνει δεδομένα. Πριν τρέξεις migration σε βάση με δεδομένα που θέλεις να κρατήσεις, κάνε `pg_dump`. Οι αλλαγές της φάσης 1 προσθέτουν μόνο πίνακες και στήλες, δεν σβήνουν ούτε μετονομάζουν τίποτα, ώστε το `git revert` ενός commit να μη χαλάει τη βάση. Τα tests χτίζουν τη βάση `farm_b2b_test` με τα ίδια migrations.
 
 ---
 
@@ -333,7 +330,7 @@ mobile/
 
 | Θέμα | Κατάσταση |
 |---|---|
-| Ανέβασμα σε server με HTTPS, backups, migrations, builds μέσω EAS | Δεν έχει γίνει. Τώρα όλα τρέχουν μόνο στο Mac και στο τοπικό Wi-Fi |
+| Ανέβασμα σε server με HTTPS, backups, builds μέσω EAS | Δεν έχει γίνει. Τώρα όλα τρέχουν μόνο στο Mac και στο τοπικό Wi-Fi |
 | Πραγματικές πληρωμές (πρόταση: Viva με IRIS) | Δεν έχει γίνει. Η «δέσμευση» είναι μόνο κατάσταση της παραγγελίας |
 | Κωδικοί ΑΑΔΕ | Θέλουν πρώτα έναρξη επιχείρησης |
 | Πίνακας διαχείρισης (επαληθεύσεις, προβλήματα παραγγελιών, courier, χρήστες) | Δεν έχει γίνει. Υπάρχουν μόνο τα scripts |

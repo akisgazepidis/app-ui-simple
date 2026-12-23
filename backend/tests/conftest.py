@@ -67,9 +67,13 @@ from app.main import app  # noqa: E402
 
 @pytest.fixture(scope="session", autouse=True)
 def _schema():
-    # Until migrations exist (a later commit), the test schema is rebuilt from the models.
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    # The test schema is built by the migrations, so they are tested too.
+    from sqlalchemy import text as _text
+    with engine.begin() as conn:
+        conn.execute(_text("DROP SCHEMA public CASCADE"))
+        conn.execute(_text("CREATE SCHEMA public"))
+    from app.migrate import upgrade
+    upgrade()
     yield
     engine.dispose()
 

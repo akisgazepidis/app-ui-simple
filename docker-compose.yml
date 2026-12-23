@@ -34,7 +34,7 @@ services:
       dockerfile: ./backend/Dockerfile
     container_name: farm_b2b_api
     # --reload is for development only; production runs without it.
-    command: poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: sh -c "poetry run python -m app.migrate && poetry run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "8000:8000"
     # Optional settings (SMTP_*, MAIL_FROM, AADE_*, limits) are read from .env as they are.

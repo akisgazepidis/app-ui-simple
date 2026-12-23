@@ -213,8 +213,7 @@ def _authorize_shipment_access(db: Session, order: Order, current_user: User) ->
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    logger.info("Creating database tables if not present...")
-    Base.metadata.create_all(bind=engine)
+    # The schema is managed by migrations: run `python -m app.migrate` first.
     auto_complete = asyncio.create_task(run_auto_complete_forever())
     yield
     auto_complete.cancel()
