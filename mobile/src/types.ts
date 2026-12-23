@@ -99,6 +99,8 @@ export interface Batch {
   product_name: string;
   variety?: string | null;
   quality_grade?: string | null;
+  quality_class?: string | null;
+  size_label?: string | null;
   packaging_type?: string | null;
   harvest_date?: string | null;
   total_quantity_kg: number;

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -18,7 +18,8 @@ import { formatDate, formatLocalDate, parseDisplayDate } from "../../utils/date"
 import { DateField } from "../../components/DateField";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { Text, TextInput } from "../../components/FixedText";
-import { api } from "../../api/client";
+import { api, type ProductStandard } from "../../api/client";
+import type { TranslationKey } from "../../i18n/LanguageContext";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Product } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
@@ -49,6 +50,12 @@ function toInputValue(value: number | string | null | undefined): string {
   const num = Number(value);
   return Number.isFinite(num) ? String(num) : "";
 }
+
+const CLASS_KEYS: Record<string, TranslationKey> = {
+  EXTRA: "qualityClassExtra",
+  CLASS_I: "qualityClassI",
+  CLASS_II: "qualityClassII",
+};
 
 export default function AddBatchScreen({
   farmId,
@@ -85,12 +92,31 @@ export default function AddBatchScreen({
       ? (batch!.quality_grade as QualityGrade)
       : null
   );
+  // Products with an EU standard use its classes instead of A/B/C (loaded from the server).
+  const [standard, setStandard] = useState<ProductStandard | null>(null);
+  const [qualityClass, setQualityClass] = useState<string | null>(null);
+  const [sizeLabel, setSizeLabel] = useState("");
   const [packagingType, setPackagingType] = useState<PackagingType>(
     toPackagingType(batch?.packaging_type)
   );
   const [submitting, setSubmitting] = useState(false);
 
   const productName = batch?.product_name ?? product?.name ?? "";
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getProductStandards()
+      .then((all) => {
+        if (!active) return;
+        const key = productName.trim().toLowerCase();
+        setStandard(all.find((p) => p.product.toLowerCase() === key) ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [productName]);
 
   const packagingOptions: {
     label: string;
@@ -141,7 +167,8 @@ export default function AddBatchScreen({
       return;
     }
 
-    if (!qualityGrade) {
+    const useClass = !!standard && !batch;
+    if (useClass ? !qualityClass : !qualityGrade && !standard) {
       Alert.alert(t("error"), t("qualityRequired"));
       return;
     }
@@ -151,7 +178,7 @@ export default function AddBatchScreen({
     try {
       if (batch) {
         await api.updateBatch(batch.id, {
-          quality_grade: qualityGrade,
+          ...(standard ? {} : { quality_grade: qualityGrade! }),
           packaging_type: packagingType,
           total_quantity_kg: quantity,
           min_order_kg: minimumQuantity,
@@ -168,7 +195,9 @@ export default function AddBatchScreen({
           product_id: product.id,
           product_name: product.name,
           variety: product.variety ?? null,
-          quality_grade: qualityGrade,
+          ...(standard
+            ? { quality_class: qualityClass!, size_label: sizeLabel.trim() || null }
+            : { quality_grade: qualityGrade! }),
           packaging_type: packagingType,
           total_quantity_kg: quantity,
           min_order_kg: minimumQuantity,
@@ -265,6 +294,43 @@ export default function AddBatchScreen({
           keyboardType="decimal-pad"
         />
 
+        {standard && !batch ? (
+          <>
+            <Text style={styles.label}>{t("qualityClassLabel")}</Text>
+            <View style={styles.pillsRow}>
+              {standard.classes.map((cls) => {
+                const active = qualityClass === cls;
+                return (
+                  <Pressable
+                    key={cls}
+                    style={[styles.pill, styles.gradePill, active && styles.pillActive]}
+                    onPress={() => setQualityClass(cls)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                      {t(CLASS_KEYS[cls] ?? "qualityClassLabel")}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {standard.size_kind ? (
+              <>
+                <Text style={styles.label}>{t("sizeLabel")}</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder={standard.size_note ?? ""}
+                  placeholderTextColor="#9ca3af"
+                  value={sizeLabel}
+                  onChangeText={setSizeLabel}
+                />
+              </>
+            ) : null}
+          </>
+        ) : null}
+        {!standard ? (
+          <>
         <Text style={styles.label}>{t("qualityRequiredLabel")}</Text>
         <View style={styles.pillsRow}>
           {QUALITY_GRADES.map((grade) => {
@@ -285,6 +351,8 @@ export default function AddBatchScreen({
             );
           })}
         </View>
+          </>
+        ) : null}
 
         <Text style={styles.label}>{t("packaging")}</Text>
         <View style={styles.pillsRow}>

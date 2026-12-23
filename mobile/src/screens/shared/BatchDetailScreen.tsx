@@ -202,7 +202,16 @@ export default function BatchDetailScreen({
           {batch.quality_grade ? (
             <View style={styles.infoRow}>
               <Text style={styles.label}>{t("quality")}:</Text>
-              <Text style={styles.value}>{qualityLabel(batch.quality_grade)}</Text>
+              <Text style={styles.value}>
+                {batch.quality_class === "EXTRA"
+                  ? t("qualityClassExtra")
+                  : batch.quality_class === "CLASS_I"
+                    ? t("qualityClassI")
+                    : batch.quality_class === "CLASS_II"
+                      ? t("qualityClassII")
+                      : qualityLabel(batch.quality_grade)}
+                {batch.size_label ? ` · ${batch.size_label}` : ""}
+              </Text>
             </View>
           ) : null}
 

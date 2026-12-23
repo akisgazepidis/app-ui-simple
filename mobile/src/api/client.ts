@@ -30,6 +30,15 @@ export interface DeliveryDetails {
   delivery_area_id?: number | null;
 }
 
+export interface ProductStandard {
+  product: string;
+  classes: string[];
+  size_kind: string | null;
+  size_note?: string;
+  check: "primary" | "secondary" | "listed";
+  source: string;
+}
+
 export interface DeliveryArea {
   id: number;
   hub_id: number;
@@ -163,6 +172,11 @@ export const api = {
     return request<{ shipping_amount: string; commission_amount: string }>(
       `/pricing${query}`
     );
+  },
+
+  /** Products that follow an EU marketing standard: classes, size rule and source. */
+  getProductStandards() {
+    return request<ProductStandard[]>("/product-standards");
   },
 
   /** The areas a buyer can pick; the freight zone comes from the area. */
@@ -447,7 +461,10 @@ export const api = {
     product_id?: number | null;
     product_name: string;
     variety?: string | null;
-    quality_grade: "GRADE_A" | "GRADE_B" | "GRADE_C";
+    quality_grade?: "GRADE_A" | "GRADE_B" | "GRADE_C";
+    /** For products with an EU standard: EXTRA, CLASS_I or CLASS_II. */
+    quality_class?: string;
+    size_label?: string | null;
     packaging_type: "CARTON" | "CRATE" | "SACK";
     total_quantity_kg: number;
     min_order_kg: number;
