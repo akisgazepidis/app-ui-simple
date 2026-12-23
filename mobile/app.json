@@ -32,6 +32,12 @@
           "photosPermission": "Η εφαρμογή χρειάζεται πρόσβαση στις φωτογραφίες για την εικόνα προφίλ."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Η εφαρμογή χρειάζεται την τοποθεσία σου για να βρει το κοντινότερο κέντρο συλλογής για το κτήμα σου."
+        }
+      ],
       "@react-native-community/datetimepicker",
       [
         "expo-splash-screen",

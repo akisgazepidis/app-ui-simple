@@ -354,6 +354,9 @@ export const api = {
     area_stremmata?: number | null;
     certifications?: string;
     hub_name?: string;
+    latitude?: number;
+    longitude?: number;
+    grower_name?: string;
   }) {
     return request<any>("/farms", {
       method: "POST",
