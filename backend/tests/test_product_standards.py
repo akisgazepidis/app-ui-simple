@@ -47,7 +47,7 @@ def test_product_without_a_standard_keeps_the_old_grade_and_needs_it(api):
 
 def test_size_is_refused_where_the_rule_is_not_verified_yet(api):
     farmer, farm = _farm(api)
-    r = _batch(api, farmer, farm, "Αχλάδια", quality_class="CLASS_I", size_label="60 mm")
+    r = _batch(api, farmer, farm, "Γκρέιπφρουτ", quality_class="CLASS_I", size_label="60 mm")
     assert r.status_code == 422
 
 
@@ -55,7 +55,20 @@ def test_standards_endpoint_and_sources(api):
     r = api.c.get("/product-standards")
     assert r.status_code == 200
     names = {p["product"] for p in r.json()}
-    assert {"Μήλα", "Ντομάτες", "Ακτινίδια", "Πορτοκάλια"} <= names
+    assert {"Μήλα", "Ντομάτες", "Ακτινίδια", "Πορτοκάλια", "Μαρούλι", "Αχλάδια"} <= names
     for name, spec in STANDARDS.items():
-        assert spec["source"].startswith("https://") and spec["check"] in ("primary", "listed")
+        assert spec["source"].startswith("https://") and spec["check"] in ("primary", "secondary", "listed")
     assert standard_for(" μήλα ")["check"] == "primary"
+
+
+def test_lettuce_has_only_two_classes(api):
+    farmer, farm = _farm(api)
+    assert _batch(api, farmer, farm, "Μαρούλι", quality_class="EXTRA").status_code == 422
+    assert _batch(api, farmer, farm, "Μαρούλι", quality_class="CLASS_I").status_code == 201
+    assert standard_for("Μαρούλι")["classes"] == ["CLASS_I", "CLASS_II"]
+
+
+def test_old_grade_a_on_lettuce_becomes_class_i(api):
+    farmer, farm = _farm(api)
+    r = _batch(api, farmer, farm, "Μαρούλι", quality_grade="GRADE_A")
+    assert r.status_code == 201 and r.json()["quality_class"] == "CLASS_I"

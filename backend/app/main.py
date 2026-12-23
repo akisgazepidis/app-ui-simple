@@ -579,9 +579,13 @@ def _resolve_quality(payload) -> dict:
     if quality_class is None and payload.quality_grade is not None:
         # An older app version sends only the A/B/C grade: A, B, C become Extra, I, II.
         quality_class = {v: k for k, v in LEGACY_GRADE.items()}[payload.quality_grade.value]
+        if quality_class not in standard["classes"]:
+            quality_class = standard["classes"][0]  # lettuce has no Extra: A becomes Class I
         payload = payload.model_copy(update={"quality_class": quality_class})
-    if payload.quality_class not in CLASSES:
-        raise HTTPException(status_code=422, detail=f"quality_class must be one of {', '.join(CLASSES)}")
+    if payload.quality_class not in standard["classes"]:
+        raise HTTPException(
+            status_code=422, detail=f"quality_class must be one of {', '.join(standard['classes'])}"
+        )
     if payload.size_label and standard["size_kind"] is None:
         raise HTTPException(status_code=422, detail="No size is asked for this product yet")
     return {
