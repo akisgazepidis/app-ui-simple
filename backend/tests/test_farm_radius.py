@@ -27,8 +27,8 @@ def _farm(api, farmer, **extra):
     return r.json()
 
 
-def test_distance_agrinio_athens_is_about_170_km_in_straight_line():
-    assert 150 < distance_km(38.62, 21.407, 37.98, 23.72) < 200
+def test_distance_agrinio_athens_is_about_214_km_in_straight_line():
+    assert 200 < distance_km(38.62, 21.407, 37.98, 23.72) < 230
 
 
 def test_farm_inside_radius_gets_hub_and_can_sell(api, hub):
