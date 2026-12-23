@@ -1,3 +1,4 @@
+import { buyableKg } from "../../utils/purchaseRules";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -258,7 +259,7 @@ export default function BuyerCatalogScreen({
     for (const batch of batches) {
       if (batch.status !== "OPEN") continue;
       const price = Number(batch.starting_price_per_kg ?? 0);
-      const kg = Number(batch.remaining_quantity_kg ?? 0);
+      const kg = buyableKg(batch);
       const date = batch.harvest_date ?? "";
       const current = byProduct.get(batch.product_name);
       if (!current) {

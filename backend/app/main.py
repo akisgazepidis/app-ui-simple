@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from app.harvest_seasons import assign_lot, season_for
 from app.shipping import get_area, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
+from app.estimate import buyable_kg, visible_pct
 from app.hidden_products import is_hidden_product
 from app.product_standards import CLASSES, LEGACY_GRADE, STANDARDS, standard_for
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
@@ -634,6 +635,14 @@ def create_farm(
     return farm
 
 
+def _with_buyable(db: Session, batches):
+    """Adds what buyers may buy (the visible share of the estimate) to each batch answer."""
+    pct = visible_pct(db)
+    for b in batches:
+        b.buyable_quantity_kg = buyable_kg(b, pct)
+    return batches
+
+
 @app.post("/batches", response_model=BatchResponse, status_code=status.HTTP_201_CREATED)
 def create_batch(
     payload: BatchCreate,
@@ -663,6 +672,7 @@ def create_batch(
     db.add(batch)
     db.commit()
     db.refresh(batch)
+    _with_buyable(db, [batch])
     return batch
 
 
@@ -671,6 +681,7 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
     batch = db.get(HarvestBatch, batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
+    _with_buyable(db, [batch])
     return batch
 
 
@@ -715,6 +726,7 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
 
     db.commit()
     db.refresh(batch)
+    _with_buyable(db, [batch])
     return batch
 
 
@@ -863,6 +875,7 @@ def _place_orders(
         prefix = f"{batch.product_name}: " if many and batch else ""
         raise HTTPException(status_code=code, detail=prefix + message)
 
+    pct = visible_pct(db)
     for line in lines:
         if line.batch_id not in found:
             fail(404, None, "Batch not found")
@@ -873,6 +886,8 @@ def _place_orders(
             fail(400, batch, "Batch is not available for purchase")
         if line.quantity_kg > batch.remaining_quantity_kg:
             fail(400, batch, "Insufficient remaining batch quantity")
+        if line.quantity_kg > buyable_kg(batch, pct):
+            fail(400, batch, "Only the visible share of the farmer's estimate can be bought before sorting")
 
     _check_order_limits(db, lines, found, fail)
 
@@ -1475,7 +1490,7 @@ def list_batches(
         stmt = stmt.where(Farm.region.ilike(f"%{region.strip()}%"))
 
     stmt = stmt.order_by(HarvestBatch.created_at.desc(), HarvestBatch.id.desc())
-    return db.execute(stmt).scalars().all()
+    return _with_buyable(db, db.execute(stmt).scalars().all())
 
 @app.patch("/farms/{farm_id}", response_model=FarmResponse)
 def update_farm(

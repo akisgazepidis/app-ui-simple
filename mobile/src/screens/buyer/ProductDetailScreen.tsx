@@ -1,3 +1,4 @@
+import { buyableKg } from "../../utils/purchaseRules";
 import React, { useEffect, useState } from "react";
 import { placeLabel } from "../../data/greeceMunicipalities";
 import CertificationBadges from "../../components/CertificationBadges";
@@ -183,7 +184,7 @@ export default function ProductDetailScreen({
                   </View>
 
                   <Text style={styles.batchMeta}>
-                    {t("available")}: {Number(batch.remaining_quantity_kg)} kg •{" "}
+                    {t("available")}: {buyableKg(batch)} kg •{" "}
                     {isLeftoverBatch(batch)
                       ? t("leftoverWholeOnly")
                       : `${t("minOrder")}: ${Number(batch.min_order_kg)} kg`}

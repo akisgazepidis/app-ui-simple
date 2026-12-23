@@ -227,6 +227,8 @@ class BatchResponse(BaseModel):
     packaging_type: PackagingType
     total_quantity_kg: Decimal
     remaining_quantity_kg: Decimal
+    # What buyers may buy now: the visible share (80%, assumption) of the estimate minus what is sold.
+    buyable_quantity_kg: Decimal | None = None
     min_order_kg: Decimal
     starting_price_per_kg: Decimal
     harvest_date: date

@@ -1,3 +1,4 @@
+import { buyableKg } from "../../utils/purchaseRules";
 import React, { useEffect, useMemo, useState } from "react";
 import { placeLabel } from "../../data/greeceMunicipalities";
 import {
@@ -524,7 +525,7 @@ export default function CategoryHarvestsScreen({
                           {formatDate(batch.harvest_date) || "\u00A0"}
                         </Text>
                         <Text style={styles.gridMeta} numberOfLines={1}>
-                          {Number(batch.remaining_quantity_kg ?? 0).toFixed(2)} kg
+                          {buyableKg(batch).toFixed(2)} kg
                         </Text>
                       </View>
                     </View>

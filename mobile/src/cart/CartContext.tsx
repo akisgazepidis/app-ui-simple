@@ -1,3 +1,4 @@
+import { buyableKg } from "../utils/purchaseRules";
 import React, {
   createContext,
   useCallback,
@@ -55,8 +56,8 @@ export function cartItemFromBatch(batch: Batch, quantityKg: number): CartItem {
     pricePerKg: Number(batch.starting_price_per_kg),
     quantityKg,
     minOrderKg: Number(batch.min_order_kg),
-    remainingKg: Number(batch.remaining_quantity_kg),
-    available: batch.status === "OPEN" && Number(batch.remaining_quantity_kg) > 0,
+    remainingKg: buyableKg(batch),
+    available: batch.status === "OPEN" && buyableKg(batch) > 0,
   };
 }
 
