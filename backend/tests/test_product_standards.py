@@ -108,3 +108,20 @@ def test_stone_fruit_figs_chestnuts_cauliflower_leeks():
     for name in ("Κεράσια", "Βερίκοκα", "Δαμάσκηνα", "Σύκα", "Κάστανα", "Κουνουπίδι"):
         assert standard_for(name)["classes"] == ["EXTRA", "CLASS_I", "CLASS_II"], name
     assert standard_for("Πράσα")["classes"] == ["CLASS_I", "CLASS_II"]
+
+
+def test_cabbage_broccoli_peas_leafy_have_two_classes_nuts_three():
+    for name in ("Λάχανο", "Μπρόκολο", "Αρακάς", "Σπανάκι", "Ρόκα"):
+        assert standard_for(name)["classes"] == ["CLASS_I", "CLASS_II"], name
+    for name in ("Φουντούκια", "Αμύγδαλα", "Φιστίκια"):
+        assert standard_for(name)["classes"] == ["EXTRA", "CLASS_I", "CLASS_II"], name
+
+
+def test_a_standard_without_sizing_refuses_a_size(api):
+    farmer = api.user("farmer")
+    farm = api.c.post("/farms", headers=api.h(farmer), json={"name": "F", "region": "Αττική"}).json()
+    r = api.c.post("/batches", headers=api.h(farmer), json={
+        "farm_id": farm["id"], "product_name": "Αρακάς", "quality_class": "CLASS_I", "size_label": "5 mm",
+        "packaging_type": "CRATE", "total_quantity_kg": "100", "min_order_kg": "30",
+        "starting_price_per_kg": "1", "harvest_date": "2026-12-23"})
+    assert r.status_code == 422

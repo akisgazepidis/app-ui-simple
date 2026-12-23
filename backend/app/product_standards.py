@@ -197,6 +197,53 @@ STANDARDS: dict[str, dict] = {
         "size_kind": "diameter_mm",
         "size_note": "Διάμετρος στη μέση του λευκού μέρους, χωρίς ελάχιστο· ο μεγαλύτερος έως διπλάσιος του μικρότερου στη δέσμη",
     },
+    # Headed cabbages, broccoli, peas and leafy vegetables have only TWO classes (I and II).
+    "Λάχανο": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2025-02/FFV-09_Headed_cabbages_2024_e.pdf",
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": "unit_weight_kg",
+        "size_note": "Βάρος κεφαλής· ο βαρύτερος έως διπλάσιος του ελαφρύτερου στη συσκευασία (ή διαφορά έως 1 kg αν ο βαρύτερος ≤ 2 kg)· καμία κεφαλή κάτω από 300 g (πρώιμα) ή 400 g",
+    },
+    "Μπρόκολο": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2023-12/FFV-48_Broccoli_2023_e.pdf",
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": "diameter_mm",
+        "size_note": "Διάμετρος κεφαλής (ελάχιστο 6 cm) ή του κεντρικού μίσχου (ελάχιστο 8 mm)· ύψος έως 20 cm· διαφορά στη συσκευασία έως 4 ή 8 cm (κεφαλή) ή 20 mm (μίσχος)",
+    },
+    "Αρακάς": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2025-11/FFV_27_Peas_2025_E.pdf",
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": None,
+        "size_note": "Το πρότυπο δεν έχει απαίτηση μεγέθους",
+    },
+    "Σπανάκι": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2024-12/FFV-58_Leafy-vegetables_2024_e.pdf",
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": None,
+        "size_note": "Το πρότυπο φυλλωδών λαχανικών δεν έχει απαίτηση μεγέθους",
+    },
+    "Ρόκα": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2024-12/FFV-58_Leafy-vegetables_2024_e.pdf",
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": None,
+        "size_note": "Το πρότυπο φυλλωδών λαχανικών δεν έχει απαίτηση μεγέθους",
+    },
+    # Nuts in the shell (the app takes only in-shell nuts): three classes.
+    "Φουντούκια": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2025-12/DDP-03-Inshellhazelnuts_2025_E.pdf",
+        "size_kind": "diameter_mm",
+        "size_note": "Ελάχιστη διάμετρος 12 mm· υποχρεωτικό μέγεθος για Έξτρα και Ι, προαιρετικό για ΙΙ· διαφορά έως 3 mm",
+    },
+    "Αμύγδαλα": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2025-07/DDP-18_Inshell_almonds_2024_e.pdf",
+        "size_kind": "count_per_kg",
+        "size_note": "Το μέγεθος είναι προαιρετικό· αν δηλωθεί, με αριθμό τεμαχίων ανά 1.000 g· δηλώνεται και ο τύπος κελύφους (μαλακό/ημίσκληρο ή σκληρό)",
+    },
+    "Φιστίκια": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2026-12/DDP-09%20Pistachio%20nuts_ECE%20CTCS%20WP.7%202026%2012%20ENG.pdf",
+        "size_kind": "count_per_100g",
+        "size_note": "Αριθμός τεμαχίων ανά 100 g (π.χ. <71, 71–85, 85–99, 99–113, >113) ή κόσκινο· υποχρεωτικό για Έξτρα και Ι",
+    },
     "Γκρέιπφρουτ": {**_LISTED, "size_note": "Κανόνας μεγέθους προς επιβεβαίωση"},
 }
 
