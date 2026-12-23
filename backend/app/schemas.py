@@ -298,6 +298,8 @@ class DeliveryDetails(BaseModel):
     city: str = Field(min_length=2, max_length=120)
     postal_code: str = Field(min_length=3, max_length=20)
     notes: str | None = Field(default=None, max_length=500)
+    # The delivery area the buyer picked; sets the freight zone. Without it the old flat fee applies.
+    delivery_area_id: int | None = None
 
 
 class OrderCreate(BaseModel):

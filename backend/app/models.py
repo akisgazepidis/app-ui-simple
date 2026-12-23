@@ -11,6 +11,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -162,6 +163,29 @@ class Hub(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class DeliveryArea(Base):
+    """A delivery area the buyer picks, mapped by hand to a distance zone per hub (assumption)."""
+
+    __tablename__ = "delivery_areas"
+    __table_args__ = (UniqueConstraint("hub_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    hub_id: Mapped[int] = mapped_column(ForeignKey("hubs.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    distance_zone: Mapped[str] = mapped_column(String(1), nullable=False)  # A ≤200 km, B 200–500, C >500
+    road_km: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class ShippingRate(Base):
+    """Per-kg freight by distance zone, tiered: first_kg_price up to the weight break, then extra_kg_price."""
+
+    __tablename__ = "shipping_rates"
+
+    distance_zone: Mapped[str] = mapped_column(String(1), primary_key=True)
+    first_kg_price: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+    extra_kg_price: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+
+
 class AppSetting(Base):
     """Numbers the business may change without a release (limits, radius). Values are text."""
 
@@ -303,6 +327,7 @@ class Order(Base):
     delivery_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     delivery_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     delivery_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    delivery_area_id: Mapped[int | None] = mapped_column(ForeignKey("delivery_areas.id"), nullable=True)
 
     batch: Mapped["HarvestBatch"] = relationship(back_populates="orders")
     buyer: Mapped["User"] = relationship(back_populates="orders")

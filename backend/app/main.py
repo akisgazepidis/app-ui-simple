@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime, timezone
 
 from app.harvest_seasons import assign_lot, season_for
+from app.shipping import get_area, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
 from app.hidden_products import is_hidden_product
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
@@ -29,6 +30,7 @@ from app.models import (
     Courier,
     BatchStatus,
     Bid,
+    DeliveryArea,
     Farm,
     HarvestBatch,
     Product,
@@ -691,11 +693,30 @@ def money(val: Decimal) -> Decimal:
     return val.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
 
+@app.get("/delivery-areas")
+def list_delivery_areas(hub_id: int | None = None, db: Session = Depends(get_db)):
+    """The areas a buyer can pick (zone is shown for transparency; prices come from /pricing)."""
+    stmt = select(DeliveryArea).order_by(DeliveryArea.id)
+    if hub_id is not None:
+        stmt = stmt.where(DeliveryArea.hub_id == hub_id)
+    return [
+        {"id": a.id, "hub_id": a.hub_id, "name": a.name, "distance_zone": a.distance_zone}
+        for a in db.execute(stmt).scalars()
+    ]
+
+
 @app.get("/pricing", response_model=PricingResponse)
-def get_pricing():
-    """Fees the app shows before a purchase (same values the order will use)."""
+def get_pricing(area_id: int | None = None, kg: Decimal | None = None, db: Session = Depends(get_db)):
+    """Fees the app shows before a purchase (same values the order will use).
+    With area_id and kg, shipping is the tiered per-kg freight for that area."""
+    shipping = DEFAULT_SHIPPING_AMOUNT
+    if area_id is not None and kg is not None:
+        area = get_area(db, area_id)
+        if area is None:
+            raise HTTPException(status_code=404, detail="Unknown delivery area")
+        shipping = tiered_freight(db, area.distance_zone, kg)
     return PricingResponse(
-        shipping_amount=money(DEFAULT_SHIPPING_AMOUNT),
+        shipping_amount=money(shipping),
         commission_amount=money(DEFAULT_COMMISSION_AMOUNT),
     )
 
@@ -752,6 +773,32 @@ def _check_order_limits(db: Session, lines, found, fail) -> None:
         fail(400, None, f"Maximum order is {max_kg} kg")
 
 
+def _freight_by_hub(db: Session, lines, found, delivery: DeliveryDetails, fail):
+    """With a delivery area: tiered freight per collection centre, plus the 100 kg minimum for zone C.
+    Returns ({hub_id: freight}, area), or ({}, None) when the old flat fee applies."""
+    if delivery.delivery_area_id is None:
+        return {}, None
+    area = get_area(db, delivery.delivery_area_id)
+    if area is None:
+        fail(400, None, "Unknown delivery area")
+    kg_by_hub: dict[int | None, Decimal] = {}
+    for line in lines:
+        _, farm = found[line.batch_id]
+        kg_by_hub[farm.hub_id] = kg_by_hub.get(farm.hub_id, Decimal("0")) + line.quantity_kg
+    far_min = Decimal(str(get_float_setting(db, "min_order_kg_far", 100.0)))
+    result: dict[int | None, Decimal] = {}
+    for hub_id, kg in kg_by_hub.items():
+        hub_area = area if area.hub_id == hub_id else db.execute(
+            select(DeliveryArea).where(DeliveryArea.hub_id == hub_id, DeliveryArea.name == area.name)
+        ).scalar_one_or_none() if hub_id is not None else None
+        if hub_area is None:
+            fail(400, None, "This delivery area is not served from the collection centre of the products")
+        if hub_area.distance_zone == "C" and kg < far_min:
+            fail(400, None, f"Minimum for this area is {far_min} kg per collection centre")
+        result[hub_id] = tiered_freight(db, hub_area.distance_zone, kg)
+    return result, area
+
+
 def _place_orders(
     db: Session, buyer: User, lines: list[_Line], delivery: DeliveryDetails, many: bool
 ) -> list[Order]:
@@ -798,6 +845,8 @@ def _place_orders(
     check_sales_cap(db, per_farmer)
 
     delivery = _clean_delivery(delivery)
+    hub_freight, area = _freight_by_hub(db, lines, found, delivery, fail)
+    freight_charged: set[int | None] = set()
     parcels: dict[int, tuple[str, str, int | None]] = {}
     orders: list[Order] = []
     shipments: list[tuple[Order, tuple[str, str, int | None]]] = []
@@ -820,7 +869,13 @@ def _place_orders(
         subtotal_amount = money(line.quantity_kg * unit_price)
         # The parcel's fees sit on its first order; the others carry none.
         commission_amount = money(DEFAULT_COMMISSION_AMOUNT if first_in_parcel else Decimal("0"))
-        shipping_amount = money(DEFAULT_SHIPPING_AMOUNT if first_in_parcel else Decimal("0"))
+        if area is None:
+            shipping_amount = money(DEFAULT_SHIPPING_AMOUNT if first_in_parcel else Decimal("0"))
+        elif farm.hub_id not in freight_charged:
+            freight_charged.add(farm.hub_id)
+            shipping_amount = money(hub_freight[farm.hub_id])
+        else:
+            shipping_amount = money(Decimal("0"))
 
         order = Order(
             batch_id=batch.id,
@@ -839,6 +894,7 @@ def _place_orders(
             delivery_city=delivery.city,
             delivery_postal_code=delivery.postal_code,
             delivery_notes=delivery.notes,
+            delivery_area_id=area.id if area else None,
         )
         db.add(order)
         orders.append(order)
