@@ -160,6 +160,43 @@ STANDARDS: dict[str, dict] = {
         "size_kind": "diameter_mm",
         "size_note": "Ελάχιστη διάμετρος 26 mm (Έξτρα και Ι), 24 mm (ΙΙ)· ομοιομορφία έως 2 mm διαφορά",
     },
+    "Κεράσια": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2023-12/FFV-13_Cherries_2023_e.pdf",
+        "size_kind": "diameter_mm",
+        "size_note": "Ελάχιστη διάμετρος: Έξτρα 22 mm (Picota 20 mm), Ι και ΙΙ 17 mm",
+    },
+    "Βερίκοκα": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2023-12/FFV02_Apricots_2023_e.pdf",
+        "size_kind": "diameter_mm",
+        "size_note": "Ελάχιστη διάμετρος 30 mm· διαφορά στη συσκευασία έως 5 mm (Έξτρα) ή 10 mm (Ι, ΙΙ)",
+    },
+    "Δαμάσκηνα": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2024-03/FFV-29_Plums_2023_e.pdf",
+        "size_kind": "diameter_mm",
+        "size_note": "Ελάχιστη διάμετρος (Έξτρα και Ι / ΙΙ): μεγαλόκαρπες 35/30 mm, άλλες 28/25 mm, μιραμπέλ και damsons 20/17 mm· διαφορά στην Έξτρα έως 10 mm",
+    },
+    "Σύκα": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2023-12/FFV17FreshFigs_2023_e.pdf",
+        "size_kind": "diameter_mm",
+        "size_note": "Ελάχιστη διάμετρος 40 mm (ή αριθμός τεμαχίων)· διαφορά στη συσκευασία έως 5 mm (σε σειρές) ή 10 mm (χύμα)",
+    },
+    "Κάστανα": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2023-12/FFV-39_Sweet_Chestnuts_2023_e.pdf",
+        "size_kind": "diameter_mm_or_count_per_kg",
+        "size_note": "Ελάχιστο: 125 τεμάχια ανά kg ή διάμετρος 20 mm",
+    },
+    "Κουνουπίδι": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2023-12/FFV11_Cauliflowers_2023_e.pdf",
+        "size_kind": "diameter_mm",
+        "size_note": "Μέγιστη διάμετρος κεφαλής, χωρίς ελάχιστο· διαφορά στη συσκευασία έως 4 cm",
+    },
+    # Leeks have only TWO classes (I and II).
+    "Πράσα": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2024-03/FFV-21_Leeks_2023_e.pdf",
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": "diameter_mm",
+        "size_note": "Διάμετρος στη μέση του λευκού μέρους, χωρίς ελάχιστο· ο μεγαλύτερος έως διπλάσιος του μικρότερου στη δέσμη",
+    },
     "Γκρέιπφρουτ": {**_LISTED, "size_note": "Κανόνας μεγέθους προς επιβεβαίωση"},
 }
 
