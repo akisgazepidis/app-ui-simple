@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Text, TextInput } from "./FixedText";
 import PriceBreakdown from "./PriceBreakdown";
-import { api, type DeliveryDetails } from "../api/client";
+import { api, type DeliveryArea, type DeliveryDetails } from "../api/client";
 import { useLanguage } from "../i18n/LanguageContext";
 import { ProductIcon } from "./ProductIcon";
 import type { Pricing } from "../hooks/usePricing";
@@ -63,6 +63,32 @@ export default function CheckoutModal({
   const [delivery, setDelivery] = useState<DeliveryDetails>(EMPTY);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [areas, setAreas] = useState<DeliveryArea[]>([]);
+  const [areaId, setAreaId] = useState<number | null>(null);
+  const [areaShipping, setAreaShipping] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!item) return;
+    setAreaId(null);
+    setAreaShipping(null);
+    api.getDeliveryAreas().then(setAreas).catch(() => setAreas([]));
+  }, [item]);
+
+  // Freight for the picked area, tiered per kg as the server will charge it.
+  useEffect(() => {
+    if (!item || areaId == null) {
+      setAreaShipping(null);
+      return;
+    }
+    let active = true;
+    api
+      .getPricing(areaId, item.quantityKg)
+      .then((data) => active && setAreaShipping(Number(data.shipping_amount)))
+      .catch(() => active && setAreaShipping(null));
+    return () => {
+      active = false;
+    };
+  }, [item, areaId]);
 
   // Start from the details saved at the last purchase.
   useEffect(() => {
@@ -107,6 +133,10 @@ export default function CheckoutModal({
       Alert.alert(t("error"), t("deliveryDetailsRequired"));
       return;
     }
+    if (areas.length > 0 && areaId == null) {
+      Alert.alert(t("error"), t("deliveryAreaRequired"));
+      return;
+    }
     if (trimmed.phone.replace(/[^0-9]/g, "").length < 6) {
       Alert.alert(t("error"), t("deliveryPhoneInvalid"));
       return;
@@ -114,15 +144,26 @@ export default function CheckoutModal({
 
     setSubmitting(true);
     try {
-      await onConfirm({ ...trimmed, notes: trimmed.notes || null });
+      await onConfirm({
+        ...trimmed,
+        notes: trimmed.notes || null,
+        delivery_area_id: areaId,
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
   const parcels = item?.parcels ?? 1;
+  // With an area the freight is one per-kg amount for the whole order, not a fee per parcel.
+  const perArea = areaId != null && areaShipping != null;
+  const shownPricing: Pricing = perArea
+    ? { shippingAmount: areaShipping, commissionAmount: pricing.commissionAmount * parcels }
+    : pricing;
+  const shownParcels = perArea ? 1 : parcels;
   const total = item
-    ? item.productsTotal + (pricing.shippingAmount + pricing.commissionAmount) * parcels
+    ? item.productsTotal +
+      (shownPricing.shippingAmount + shownPricing.commissionAmount) * shownParcels
     : 0;
 
   return (
@@ -161,11 +202,33 @@ export default function CheckoutModal({
               <View style={styles.breakdown}>
                 <PriceBreakdown
                   productsTotal={item.productsTotal}
-                  pricing={pricing}
-                  parcels={parcels}
+                  pricing={shownPricing}
+                  parcels={shownParcels}
                 />
               </View>
             </View>
+
+            {areas.length > 0 ? (
+              <>
+                <Text style={styles.sectionTitle}>{t("deliveryArea")}</Text>
+                <Text style={styles.sectionHint}>{t("deliveryAreaHint")}</Text>
+                <View style={styles.areaRow}>
+                  {areas.map((area) => (
+                    <Pressable
+                      key={area.id}
+                      onPress={() => setAreaId(area.id)}
+                      style={[styles.areaChip, areaId === area.id && styles.areaChipActive]}
+                    >
+                      <Text
+                        style={[styles.areaText, areaId === area.id && styles.areaTextActive]}
+                      >
+                        {area.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
 
             <Text style={styles.sectionTitle}>{t("deliveryDetailsTitle")}</Text>
             <Text style={styles.sectionHint}>{t("deliveryDetailsHint")}</Text>
@@ -255,6 +318,20 @@ function Field({
 }
 
 const styles = StyleSheet.create({
+  areaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
+  areaChip: {
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  areaChipActive: {
+    backgroundColor: uiTheme.colors.primary,
+    borderColor: uiTheme.colors.primary,
+  },
+  areaText: { color: uiTheme.colors.text },
+  areaTextActive: { color: "#fff" },
   container: {
     flex: 1,
     backgroundColor: uiTheme.colors.background,

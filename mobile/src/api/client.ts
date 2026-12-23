@@ -26,6 +26,15 @@ export interface DeliveryDetails {
   city: string;
   postal_code: string;
   notes?: string | null;
+  /** The delivery area the buyer picked; it sets the freight zone. */
+  delivery_area_id?: number | null;
+}
+
+export interface DeliveryArea {
+  id: number;
+  hub_id: number;
+  name: string;
+  distance_zone: string;
 }
 
 export const API_BASE_URL = "http://192.168.1.85:8000";
@@ -148,8 +157,17 @@ export const api = {
   },
 
   /** Fees added to every order (shipping, service fee), as the server charges them. */
-  getPricing() {
-    return request<{ shipping_amount: string; commission_amount: string }>("/pricing");
+  getPricing(areaId?: number, kg?: number) {
+    const query =
+      areaId != null && kg != null ? `?area_id=${areaId}&kg=${kg}` : "";
+    return request<{ shipping_amount: string; commission_amount: string }>(
+      `/pricing${query}`
+    );
+  },
+
+  /** The areas a buyer can pick; the freight zone comes from the area. */
+  getDeliveryAreas() {
+    return request<DeliveryArea[]>("/delivery-areas");
   },
 
   /** Buy directly from a harvest. The purchase is final. */
