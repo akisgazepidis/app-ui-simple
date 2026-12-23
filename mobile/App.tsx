@@ -35,6 +35,7 @@ import ChangePasswordScreen from "./src/screens/account/ChangePasswordScreen";
 import DeleteAccountScreen from "./src/screens/account/DeleteAccountScreen";
 import ForgotPasswordScreen from "./src/screens/account/ForgotPasswordScreen";
 import VerificationScreen from "./src/screens/account/VerificationScreen";
+import ReviewsScreen from "./src/screens/shared/ReviewsScreen";
 import { clearSearchHistory } from "./src/search/searchHistory";
 import { CartProvider } from "./src/cart/CartContext";
 import { ToastProvider } from "./src/components/Toast";
@@ -90,6 +91,7 @@ type RootStackParamList = {
   DeleteAccount: undefined;
   ForgotPassword: { email?: string };
   Verification: undefined;
+  Reviews: { farmerId: number };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -353,6 +355,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   onLogout={() => handleLogout(navigation)}
                   onOpenCart={() => navigation.navigate("Cart")}
                   onOpenVerification={() => navigation.navigate("Verification")}
+                  onOpenReviews={(farmerId) => navigation.navigate("Reviews", { farmerId })}
                   onNavigateAddProduct={({ farms, initialFarmId }) =>
                     navigation.navigate("AddProduct", {
                       farmerId: activeUser.id,
@@ -395,6 +398,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   initialFarmId={null}
                   isOwner={params.isOwner}
                   onBack={() => navigation.goBack()}
+                  onOpenReviews={(farmerId) => navigation.navigate("Reviews", { farmerId })}
                   onSelectBatch={
                     params.isOwner
                       ? undefined
@@ -628,6 +632,18 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                 <PersonalInfoScreen user={currentUser} onSaved={setCurrentUser} />
               ) : null
             }
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="Reviews"
+            options={({ navigation }) => backToPrevious(navigation, t("reviewsTitle"))}
+          >
+            {({ route }) => (
+              <ReviewsScreen
+                farmerId={route.params.farmerId}
+                currentUserId={currentUser?.id ?? null}
+              />
+            )}
           </Stack.Screen>
 
           <Stack.Screen

@@ -1,7 +1,20 @@
 export type UserRole = "FARMER" | "BUYER";
 
+/** A person, or a cooperative / producer organisation selling its members' produce. */
+export type SellerType = "FARMER" | "COOPERATIVE";
+
+/** Product certifications, declared by the seller. */
+export type Certification =
+  | "ORGANIC"
+  | "IN_CONVERSION"
+  | "PDO"
+  | "PGI"
+  | "GLOBALGAP"
+  | "AGRO2";
+
 export interface User {
   id: number;
+  seller_type?: SellerType;
   email: string;
   full_name: string;
   phone?: string | null;
@@ -26,6 +39,7 @@ export interface Product {
   variety?: string | null;
   description?: string | null;
   created_at: string;
+  certifications?: Certification[];
 }
 
 export interface Farm {
@@ -35,6 +49,8 @@ export interface Farm {
   region: string;
   municipality?: string | null;
   altitude_m?: number | null;
+  /** Size in στρέμματα. */
+  area_stremmata?: number | null;
   certifications?: string | null;
   hub_name?: string | null;
   created_at: string;
@@ -53,11 +69,13 @@ export interface FarmerProfile {
   rating_count?: number;
   /** Checked against the tax registry: shows the "verified" badge. */
   is_verified?: boolean;
+  seller_type?: SellerType;
 }
 
 export interface CatalogSearchItem {
   farmer_id: number;
   farmer_verified?: boolean;
+  farmer_seller_type?: SellerType;
   farmer_name: string;
   farmer_avatar_url?: string | null;
   farmer_cover_url?: string | null;
@@ -68,6 +86,7 @@ export interface CatalogSearchItem {
   altitude_m?: number | null;
   product_id?: number | null;
   product_name: string;
+  product_certifications?: Certification[];
 }
 
 export interface Batch {
@@ -76,6 +95,7 @@ export interface Batch {
   farm_name?: string | null;
   farmer_id?: number | null;
   farmer_verified?: boolean;
+  farmer_seller_type?: SellerType;
   product_name: string;
   variety?: string | null;
   quality_grade?: string | null;
@@ -90,6 +110,7 @@ export interface Batch {
   lot_number?: number | null;
   /** "2026" or "2026-27"; none for products harvested all year. */
   season_label?: string | null;
+  product_certifications?: Certification[];
 }
 
 export type OrderStatus =
@@ -144,6 +165,7 @@ export type VerificationStatus = "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED";
 /** The farmer's verification and, while unverified, how much more they can sell. */
 export interface VerificationInfo {
   status: VerificationStatus;
+  seller_type?: SellerType;
   verified_at?: string | null;
   vat_number?: string | null;
   registered_name?: string | null;
@@ -163,4 +185,26 @@ export interface FarmerSale extends BuyerOrder {
   courier_name?: string | null;
   courier_phone?: string | null;
   courier_address?: string | null;
+}
+
+/** One buyer's rating of a farmer, as everyone sees it. */
+export interface Review {
+  id: number;
+  stars: number;
+  comment?: string | null;
+  /** Business name, or first name and initial. */
+  buyer_label: string;
+  product_name?: string | null;
+  created_at: string;
+  /** The farmer's answer (once, final). */
+  reply?: string | null;
+  replied_at?: string | null;
+}
+
+export interface FarmerReviews {
+  farmer_id: number;
+  rating_average?: number | null;
+  rating_count: number;
+  star_counts: Record<string, number>;
+  reviews: Review[];
 }

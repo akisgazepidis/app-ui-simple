@@ -36,6 +36,8 @@ interface UnifiedTabsProps {
   onOpenCart: () => void;
   /** Farmer: the verification screen (badge, no sales cap). */
   onOpenVerification: () => void;
+  /** A farmer's reviews (from the stars on the profile). */
+  onOpenReviews: (farmerId: number) => void;
   onNavigateAddProduct: (params: {
     farms: Farm[];
     initialFarmId: number;
@@ -63,6 +65,7 @@ export default function UnifiedTabs({
   onLogout,
   onOpenCart,
   onOpenVerification,
+  onOpenReviews,
   onNavigateAddProduct,
   onNavigateAddBatch,
   onEditBatch,
@@ -294,6 +297,7 @@ export default function UnifiedTabs({
             onOpenSettings={onOpenProfile}
             onNavigateAddProduct={onNavigateAddProduct}
             onNavigateAddBatch={onNavigateAddBatch}
+            onOpenReviews={onOpenReviews}
             {...modeToggle}
           />
         ) : null}

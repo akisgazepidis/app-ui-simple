@@ -1,7 +1,7 @@
 import { EARTH_CATEGORIES, EarthCategory } from "./earthProductCategories";
 
 export const CATEGORY_PRODUCTS = {
-  Φρούτα: [
+  "Φρούτα & καρποί": [
     "Ελιές",
     "Πορτοκάλια",
     "Φράουλες",
@@ -80,14 +80,7 @@ export const CATEGORY_PRODUCTS = {
     "Κινόα",
     "Φαγόπυρο",
   ],
-  Ελαιούχα: [
-    "Ηλίανθος",
-    "Σόγια",
-    "Βαμβάκι",
-    "Σουσάμι",
-    "Λιναρόσπορος",
-    "Καπνός",
-    "Ζαχαρότευτλα",
+  "Ξηροί καρποί": [
     "Αμύγδαλα",
     "Καρύδια",
     "Φουντούκια",
@@ -96,7 +89,7 @@ export const CATEGORY_PRODUCTS = {
     "Κουκουνάρια",
     "Φυστίκια αράπικα",
   ],
-  Μπαχαρικά: [
+  Αρωματικά: [
     "Ρίγανη",
     "Θυμάρι",
     "Δεντρολίβανο",
@@ -110,7 +103,7 @@ export const CATEGORY_PRODUCTS = {
     "Κόλιανδρος",
     "Κρόκος Κοζάνης",
   ],
-  Φαρμακευτικά: [
+  Βότανα: [
     "Χαμομήλι",
     "Λεβάντα",
     "Μελισσόχορτο",
@@ -123,6 +116,16 @@ export const CATEGORY_PRODUCTS = {
     "Σιτάκε",
     "Μανιτάρια βασιλικά",
     "Τρούφες",
+  ],
+  // Seeds, plus crops mostly sold to processors (cotton, tobacco, sugar beet).
+  "Σπόροι & άλλα": [
+    "Ηλίανθος",
+    "Σόγια",
+    "Σουσάμι",
+    "Λιναρόσπορος",
+    "Βαμβάκι",
+    "Καπνός",
+    "Ζαχαρότευτλα",
   ],
 } as const satisfies Record<EarthCategory, readonly string[]>;
 

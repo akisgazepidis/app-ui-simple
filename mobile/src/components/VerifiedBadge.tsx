@@ -6,30 +6,33 @@ import { useLanguage } from "../i18n/LanguageContext";
 
 const GREEN = "#15803d";
 
-/** "Verified farmer": a checked tick, with the words unless compact. */
+/** "Verified farmer" (or cooperative): a checked tick, with the words unless compact. */
 export default function VerifiedBadge({
   compact = false,
+  cooperative = false,
   style,
 }: {
   compact?: boolean;
+  cooperative?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useLanguage();
+  const label = t(cooperative ? "verifiedCooperative" : "verifiedFarmer");
   if (compact) {
     return (
       <Ionicons
         name="checkmark-circle"
         size={15}
         color={GREEN}
-        accessibilityLabel={t("verifiedFarmer")}
+        accessibilityLabel={label}
         style={style as never}
       />
     );
   }
   return (
-    <View style={[styles.badge, style]} accessibilityLabel={t("verifiedFarmer")}>
+    <View style={[styles.badge, style]} accessibilityLabel={label}>
       <Ionicons name="shield-checkmark" size={14} color={GREEN} />
-      <Text style={styles.text}>{t("verifiedFarmer")}</Text>
+      <Text style={styles.text}>{label}</Text>
     </View>
   );
 }

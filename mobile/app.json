@@ -53,7 +53,8 @@
           "color": "#15803d",
           "defaultChannel": "orders"
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "backgroundColor": "#E4F3CF",
     "extra": {

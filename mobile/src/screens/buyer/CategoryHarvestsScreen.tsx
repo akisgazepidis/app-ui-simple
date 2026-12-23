@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { placeLabel } from "../../data/greeceMunicipalities";
 import {
   ActivityIndicator,
   Alert,
@@ -14,12 +15,11 @@ import { Text } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
 import { HeaderBackButton } from "@react-navigation/elements";
 import { api } from "../../api/client";
-import { EARTH_CATEGORIES, type EarthCategory } from "../../data/earthProductCategories";
+import { EARTH_CATEGORIES, type EarthCategory, CATEGORY_TRANSLATION_KEYS, categoryTileLabel } from "../../data/earthProductCategories";
 import {
   getCategoryForProduct,
   getProductsByCategory,
 } from "../../data/earthProducts";
-import { getCategoryEmoji } from "../../data/earthProductIcons";
 import {
   gradeBackground,
   PRODUCT_COVER_BACKGROUND,
@@ -27,23 +27,15 @@ import {
 import { qualityLabel } from "../../utils/batchLabels";
 import CartButton from "../../components/CartButton";
 import VerifiedBadge from "../../components/VerifiedBadge";
-import { ProductIcon } from "../../components/ProductIcon";
-import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
+import CooperativeBadge from "../../components/CooperativeBadge";
+import CertificationBadges from "../../components/CertificationBadges";
+import { CategoryIcon, ProductIcon } from "../../components/ProductIcon";
+import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, CatalogSearchItem } from "../../types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { uiTheme } from "../../theme/uiTheme";
 import { matchesSearch, normalizeSearchText } from "../../utils/searchText";
 
-const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
-  "Φρούτα": "categoryFruits",
-  "Λαχανικά": "categoryVegetables",
-  "Όσπρια": "categoryLegumes",
-  "Δημητριακά": "categoryGrains",
-  "Ελαιούχα": "categoryOilseeds",
-  "Μπαχαρικά": "categorySpices",
-  "Φαρμακευτικά": "categoryMedicinal",
-  "Μανιτάρια": "categoryMushrooms",
-};
 
 function getInitials(name: string, fallback: string): string {
   const initials = name
@@ -68,6 +60,7 @@ interface FarmerResult {
   region: string;
   products: string[];
   verified: boolean;
+  cooperative: boolean;
 }
 
 const GRID_GAP = 10;
@@ -118,6 +111,7 @@ export default function CategoryHarvestsScreen({
   // The typed search text filters the results until the user picks a
   // category or product here; from then on those pills drive the results.
   const [textQuery, setTextQuery] = useState(searchQuery?.trim() ?? "");
+  const [organicOnly, setOrganicOnly] = useState(false);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [catalogItems, setCatalogItems] = useState<CatalogSearchItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -213,6 +207,9 @@ export default function CategoryHarvestsScreen({
       if (selectedProduct && !sameProduct(item.product_name, selectedProduct)) {
         continue;
       }
+      if (organicOnly && !item.product_certifications?.includes("ORGANIC")) {
+        continue;
+      }
 
       const existing = byFarmer.get(item.farmer_id);
       if (existing) {
@@ -225,15 +222,16 @@ export default function CategoryHarvestsScreen({
           farmId: item.farm_id,
           name: item.farmer_name,
           coverUrl: item.farmer_cover_url,
-          region: item.region,
+          region: placeLabel(item.region, item.municipality),
           products: [item.product_name],
           verified: !!item.farmer_verified,
+          cooperative: item.farmer_seller_type === "COOPERATIVE",
         });
       }
     }
 
     return [...byFarmer.values()];
-  }, [matchingItems, category, selectedProduct]);
+  }, [matchingItems, category, selectedProduct, organicOnly]);
 
   // --- Search mode: harvests related to the typed text --------------------
   const farmInfoById = useMemo(() => {
@@ -251,6 +249,9 @@ export default function CategoryHarvestsScreen({
       if (selectedProduct && !sameProduct(batch.product_name, selectedProduct)) {
         return false;
       }
+      if (organicOnly && !batch.product_certifications?.includes("ORGANIC")) {
+        return false;
+      }
 
       if (!textQuery) return true;
 
@@ -266,7 +267,7 @@ export default function CategoryHarvestsScreen({
         batchCategory ? t(CATEGORY_TRANSLATION_KEYS[batchCategory]) : null,
       ]);
     });
-  }, [batches, category, selectedProduct, farmInfoById, textQuery, t]);
+  }, [batches, category, selectedProduct, organicOnly, farmInfoById, textQuery, t]);
 
   const handleSelectCategory = (nextCategory: EarthCategory) => {
     setTextQuery("");
@@ -339,12 +340,12 @@ export default function CategoryHarvestsScreen({
                 accessibilityState={{ selected: active }}
                 accessibilityLabel={t(CATEGORY_TRANSLATION_KEYS[item])}
               >
-                <Text style={styles.categoryIcon}>{getCategoryEmoji(item)}</Text>
+                <CategoryIcon category={item} style={styles.categoryIcon} />
                 <Text
                   style={[styles.categoryText, active && styles.activeText]}
                   numberOfLines={2}
                 >
-                  {t(CATEGORY_TRANSLATION_KEYS[item])}
+                  {categoryTileLabel(t(CATEGORY_TRANSLATION_KEYS[item]))}
                 </Text>
               </Pressable>
             );
@@ -380,6 +381,22 @@ export default function CategoryHarvestsScreen({
             })}
           </ScrollView>
         ) : null}
+
+        <Pressable
+          style={[styles.organicChip, organicOnly && styles.organicChipActive]}
+          onPress={() => setOrganicOnly((current) => !current)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: organicOnly }}
+        >
+          <Ionicons
+            name={organicOnly ? "leaf" : "leaf-outline"}
+            size={15}
+            color={organicOnly ? "#FFFFFF" : uiTheme.colors.primary}
+          />
+          <Text style={[styles.organicChipText, organicOnly && styles.organicChipTextActive]}>
+            {t("organicOnly")}
+          </Text>
+        </Pressable>
 
         {loading ? (
           <ActivityIndicator size="large" color="#15803d" />
@@ -418,6 +435,7 @@ export default function CategoryHarvestsScreen({
                         <Text style={[styles.gridTitle, styles.titleShrink]} numberOfLines={1}>
                           {farmer.name}
                         </Text>
+                        {farmer.cooperative ? <CooperativeBadge compact /> : null}
                         {farmer.verified ? <VerifiedBadge compact /> : null}
                       </View>
                       <Text style={styles.gridMeta} numberOfLines={1}>
@@ -458,6 +476,7 @@ export default function CategoryHarvestsScreen({
                     <View
                       style={[
                         styles.gridCover,
+                        styles.gridBatchCover,
                         styles.gridCoverFallback,
                         { backgroundColor: PRODUCT_COVER_BACKGROUND },
                       ]}
@@ -467,8 +486,13 @@ export default function CategoryHarvestsScreen({
                         {selectedProduct ? "" : `${t("priceFrom")} `}
                         {Number(batch.starting_price_per_kg ?? 0).toFixed(2)} €/kg
                       </Text>
+                      <CertificationBadges
+                        codes={batch.product_certifications}
+                        style={styles.gridCertBadges}
+                      />
                       <View style={styles.gridFarmBadgeWrap}>
                         <View style={styles.gridFarmBadge}>
+                          {batch.farmer_seller_type === "COOPERATIVE" ? <CooperativeBadge compact /> : null}
                           {batch.farmer_verified ? <VerifiedBadge compact /> : null}
                           <Text style={styles.gridFarmBadgeText} numberOfLines={2}>
                             {farmInfoById.get(batch.farm_id)?.farm_name ??
@@ -564,14 +588,16 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 2,
   },
+  // Icons start at the same height whether the label takes one line or two.
   categoryCard: {
     width: 98,
     height: 138,
     padding: 6,
+    paddingTop: 18,
     borderRadius: uiTheme.radius.card,
     backgroundColor: "transparent",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-start",
     gap: 5,
   },
   categoryIcon: {
@@ -579,6 +605,8 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 14,
+    lineHeight: 18,
+    minHeight: 36,
     fontWeight: "600",
     color: uiTheme.colors.text,
     textAlign: "center",
@@ -706,12 +734,48 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: uiTheme.colors.text,
   },
+  // Bottom right of the cover; the certification badges take the bottom left.
   gridCoverPrice: {
-    marginTop: 4,
-    paddingHorizontal: 8,
+    position: "absolute",
+    right: 8,
+    bottom: 7,
+    maxWidth: "60%",
     fontSize: 13,
     fontWeight: "700",
     color: uiTheme.colors.primary,
+  },
+  // Taller than the farmer cards, to leave room for the price and badges row.
+  gridBatchCover: {
+    height: 156,
+  },
+  gridCertBadges: {
+    position: "absolute",
+    bottom: 6,
+    left: 6,
+    right: "42%",
+  },
+  organicChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.primary,
+    backgroundColor: uiTheme.colors.surface,
+  },
+  organicChipActive: {
+    backgroundColor: uiTheme.colors.primary,
+  },
+  organicChipText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: uiTheme.colors.primary,
+  },
+  organicChipTextActive: {
+    color: "#FFFFFF",
   },
   gridFarmBadgeWrap: {
     position: "absolute",

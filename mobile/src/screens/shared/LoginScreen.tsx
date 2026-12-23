@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
+import { errorText } from "../account/formStyles";
 import { useLanguage } from "../../i18n/LanguageContext";
 import type { User } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
@@ -68,7 +69,7 @@ export default function LoginScreen({ onSuccess, onForgotPassword }: LoginScreen
         onSuccess(response.user, true);
       }
     } catch (err: any) {
-      Alert.alert(t("error"), err?.message || t("loginFailed"));
+      Alert.alert(t("error"), errorText(err, t("loginFailed")));
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
-import { Text } from "./FixedText";
+import { Text, TextInput } from "./FixedText";
 import StarRating from "./StarRating";
 import { useLanguage } from "../i18n/LanguageContext";
 import { ProductIcon } from "./ProductIcon";
@@ -14,8 +14,8 @@ interface RatingModalProps {
   /** Shown right after the buyer scanned the delivery. */
   justDelivered?: boolean;
   onClose: () => void;
-  /** Saves the rating; it is final. */
-  onSubmit: (order: BuyerOrder, stars: number) => Promise<void>;
+  /** Saves the rating and optional comment; both are final. */
+  onSubmit: (order: BuyerOrder, stars: number, comment: string) => Promise<void>;
 }
 
 /** Centered pop-up asking the buyer to rate the producer, once. */
@@ -28,11 +28,13 @@ export default function RatingModal({
 }: RatingModalProps) {
   const { t } = useLanguage();
   const [stars, setStars] = useState(initialStars);
+  const [comment, setComment] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (order) {
       setStars(initialStars);
+      setComment("");
       setSaving(false);
     }
   }, [order, initialStars]);
@@ -41,7 +43,7 @@ export default function RatingModal({
     if (!order || !stars) return;
     setSaving(true);
     try {
-      await onSubmit(order, stars);
+      await onSubmit(order, stars, comment.trim());
     } finally {
       setSaving(false);
     }
@@ -76,6 +78,18 @@ export default function RatingModal({
               disabled={saving}
               style={styles.stars}
             />
+
+            <TextInput
+              style={styles.comment}
+              value={comment}
+              onChangeText={setComment}
+              placeholder={t("ratingCommentPlaceholder")}
+              placeholderTextColor={uiTheme.colors.muted}
+              multiline
+              maxLength={300}
+              editable={!saving}
+            />
+            <Text style={styles.counter}>{comment.length}/300</Text>
 
             <Text style={styles.note}>{t("ratingIsFinal")}</Text>
 
@@ -157,8 +171,29 @@ const styles = StyleSheet.create({
     marginTop: 20,
     gap: 8,
   },
+  comment: {
+    marginTop: 18,
+    alignSelf: "stretch",
+    minHeight: 72,
+    maxHeight: 120,
+    textAlignVertical: "top",
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.background,
+  },
+  counter: {
+    alignSelf: "flex-end",
+    marginTop: 4,
+    fontSize: 11,
+    color: uiTheme.colors.muted,
+  },
   note: {
-    marginTop: 14,
+    marginTop: 10,
     fontSize: 12,
     color: uiTheme.colors.muted,
     textAlign: "center",

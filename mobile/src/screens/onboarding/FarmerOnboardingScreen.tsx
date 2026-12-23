@@ -9,10 +9,11 @@ import {
 } from "react-native";
 import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
-import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 import {
   EARTH_CATEGORIES,
   type EarthCategory,
+  CATEGORY_TRANSLATION_KEYS,
 } from "../../data/earthProductCategories";
 import {
   EARTH_PRODUCTS,
@@ -23,23 +24,16 @@ import { getProductVarieties } from "../../data/earthProductVarieties";
 import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
 import { matchesSearch } from "../../utils/searchText";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
-import type { User } from "../../types";
+import type { SellerType, User } from "../../types";
 import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
+import { getMunicipalities } from "../../data/greeceMunicipalities";
+import { parseArea } from "../../utils/farmArea";
+import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { getGreekRegionalUnit } from "../../data/greeceRegions";
 import type { GreekRegionalUnit } from "../../data/greeceRegions";
 import { uiTheme } from "../../theme/uiTheme";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
-const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
-  Φρούτα: "categoryFruits",
-  Λαχανικά: "categoryVegetables",
-  Όσπρια: "categoryLegumes",
-  Δημητριακά: "categoryGrains",
-  Ελαιούχα: "categoryOilseeds",
-  Μπαχαρικά: "categorySpices",
-  Φαρμακευτικά: "categoryMedicinal",
-  Μανιτάρια: "categoryMushrooms",
-};
 
 type PendingProduct = { name: string; variety: string | null };
 type OpenDropdown = "category" | "product" | "variety" | null;
@@ -71,8 +65,12 @@ export default function FarmerOnboardingScreen({
     fieldYRef.current[key] = event.nativeEvent.layout.y;
   };
 
+  const [sellerType, setSellerType] = useState<SellerType>(user.seller_type ?? "FARMER");
+  const [businessName, setBusinessName] = useState(user.business_name ?? "");
+  const cooperative = sellerType === "COOPERATIVE";
   const [farmName, setFarmName] = useState("");
   const [altitude, setAltitude] = useState("");
+  const [area, setArea] = useState("");
   const [products, setProducts] = useState<PendingProduct[]>([]);
   const [category, setCategory] = useState<EarthCategory | null>(null);
   const [product, setProduct] = useState<string | null>(null);
@@ -98,6 +96,7 @@ export default function FarmerOnboardingScreen({
   const [savedFarmsCount, setSavedFarmsCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [region, setRegion] = useState<GreekRegionalUnit | "">(() => getGreekRegionalUnit(user.region));
+  const [municipality, setMunicipality] = useState("");
 
   const handleAddProduct = () => {
     if (!product) return;
@@ -118,6 +117,11 @@ export default function FarmerOnboardingScreen({
     );
   };
 
+  const sellerDetails = () =>
+    cooperative
+      ? { seller_type: sellerType, business_name: businessName.trim() }
+      : { seller_type: sellerType };
+
   const persistCurrentFarmIfEntered = async (): Promise<boolean> => {
     const cleanName = farmName.trim();
     const cleanRegion = region.trim();
@@ -128,6 +132,15 @@ export default function FarmerOnboardingScreen({
       throw new Error(t("farmNameRegionRequired"));
     }
 
+    if (cooperative && !businessName.trim()) {
+      throw new Error(t("cooperativeNameMissing"));
+    }
+
+    // Saved before the first farm: creating it turns the selling side on.
+    if (savedFarmsCount === 0) {
+      await api.updateMe(sellerDetails());
+    }
+
     const cleanAltitude = altitude.trim();
     const parsedAltitude = cleanAltitude ? Number(cleanAltitude) : null;
 
@@ -135,10 +148,17 @@ export default function FarmerOnboardingScreen({
       throw new Error(t("altitudeMustBeNumber"));
     }
 
+    const parsedArea = parseArea(area);
+    if (Number.isNaN(parsedArea)) {
+      throw new Error(t("areaInvalid"));
+    }
+
     const createdFarm = await api.createFarm({
       name: cleanName,
       region: cleanRegion,
+      municipality: municipality || undefined,
       altitude_m: parsedAltitude,
+      area_stremmata: parsedArea,
     });
 
     const allProducts = [...products];
@@ -156,6 +176,7 @@ export default function FarmerOnboardingScreen({
     setSavedFarmsCount((count) => count + 1);
     setFarmName("");
     setAltitude("");
+    setArea("");
     setProducts([]);
     setCategory(null);
     setProduct(null);
@@ -192,6 +213,7 @@ export default function FarmerOnboardingScreen({
       }
 
       const updatedUser = await api.updateMe({
+        ...sellerDetails(),
         region: region.trim() || user.region || null,
         onboarding_completed: true,
       });
@@ -230,6 +252,51 @@ export default function FarmerOnboardingScreen({
         }}
       >
 
+        <View style={styles.field}>
+          <Text style={styles.label}>{t("sellerTypeLabel")}</Text>
+          <View style={styles.typeOptions} accessibilityRole="radiogroup">
+            {(["FARMER", "COOPERATIVE"] as const).map((type) => {
+              const selected = sellerType === type;
+              return (
+                <Pressable
+                  key={type}
+                  style={[styles.typeOption, selected && styles.typeOptionActive]}
+                  onPress={() => setSellerType(type)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <Ionicons
+                    name={type === "COOPERATIVE" ? "people" : "person"}
+                    size={18}
+                    color={selected ? "#fff" : uiTheme.colors.primary}
+                  />
+                  <Text style={[styles.typeOptionText, selected && styles.typeOptionTextActive]}>
+                    {t(type === "COOPERATIVE" ? "sellerTypeCooperative" : "sellerTypeFarmer")}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {cooperative ? (
+          <View style={styles.field}>
+            <View style={styles.labelRow}>
+              <Ionicons name="business-outline" size={16} color={uiTheme.colors.primary} />
+              <Text style={styles.label}>{t("cooperativeName")}</Text>
+            </View>
+            <TextInput
+              style={styles.input}
+              placeholder={t("cooperativeNamePlaceholder")}
+              placeholderTextColor="#9ca3af"
+              value={businessName}
+              onChangeText={setBusinessName}
+              maxLength={255}
+            />
+            <Text style={styles.typeHint}>{t("cooperativeFarmsHint")}</Text>
+          </View>
+        ) : null}
+
         {savedFarmsCount > 0 ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>
@@ -260,8 +327,26 @@ export default function FarmerOnboardingScreen({
           </View>
           <GreekRegionalUnitDropdown
             value={region}
-            onChange={(unit) => setRegion(unit)}
+            onChange={(unit) => {
+              if (unit !== region) setMunicipality("");
+              setRegion(unit);
+            }}
             placeholder={t("regionalUnitPlaceholder")}
+            onOpen={() => revealField("region")}
+          />
+        </View>
+
+        <View style={styles.field}>
+          <View style={styles.labelRow}>
+            <Ionicons name="business-outline" size={16} color={uiTheme.colors.primary} />
+            <Text style={styles.label}>{t("municipalityLabel")}</Text>
+          </View>
+          <GreekRegionalUnitDropdown
+            value={municipality}
+            onChange={setMunicipality}
+            options={getMunicipalities(region)}
+            placeholder={region ? t("municipalityChoose") : t("municipalityRegionFirst")}
+            emptyText={region ? t("noMunicipalitiesFound") : t("municipalityRegionFirst")}
             onOpen={() => revealField("region")}
           />
         </View>
@@ -278,6 +363,22 @@ export default function FarmerOnboardingScreen({
             value={altitude}
             onChangeText={setAltitude}
             keyboardType="numeric"
+            onFocus={() => revealField("altitude")}
+          />
+        </View>
+
+        <View style={styles.field}>
+          <View style={styles.labelRow}>
+            <MaterialCommunityIcons name="texture-box" size={16} color={uiTheme.colors.primary} />
+            <Text style={styles.label}>{t("areaOptionalLabel")}</Text>
+          </View>
+          <TextInput
+            style={styles.input}
+            placeholder={t("areaPlaceholder")}
+            placeholderTextColor="#9ca3af"
+            value={area}
+            onChangeText={(text) => setArea(sanitizeDecimalInput(text))}
+            keyboardType="decimal-pad"
             onFocus={() => revealField("altitude")}
           />
         </View>
@@ -554,6 +655,38 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  typeOptions: {
+    gap: 8,
+  },
+  typeOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: uiTheme.radius.control,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+  },
+  typeOptionActive: {
+    backgroundColor: uiTheme.colors.primary,
+    borderColor: uiTheme.colors.primary,
+  },
+  typeOptionText: {
+    flexShrink: 1,
+    fontSize: 15,
+    fontWeight: "600",
+    color: uiTheme.colors.text,
+  },
+  typeOptionTextActive: {
+    color: "#fff",
+  },
+  typeHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: uiTheme.colors.muted,
   },
   kicker: {
     fontSize: 12,

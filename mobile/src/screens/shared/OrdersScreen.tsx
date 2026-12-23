@@ -115,9 +115,9 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
     setRateTarget({ order, stars, justDelivered: false });
   };
 
-  const handleSubmitRating = async (order: BuyerOrder, stars: number) => {
+  const handleSubmitRating = async (order: BuyerOrder, stars: number, comment: string) => {
     try {
-      await api.rateOrder(order.id, stars);
+      await api.rateOrder(order.id, stars, comment);
       setOrders((current) =>
         current.map((item) =>
           item.id === order.id ? { ...item, my_rating: stars } : item

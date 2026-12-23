@@ -6,17 +6,20 @@ import SalesCapBanner from "../../components/SalesCapBanner";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
-import type { VerificationInfo } from "../../types";
+import type { SellerType, VerificationInfo } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import { errorText, formStyles as s } from "./formStyles";
 
-/** The farmer checks their ΑΦΜ against ΑΑΔΕ's registry to get the badge. */
+/** The farmer (or cooperative) checks the ΑΦΜ against ΑΑΔΕ's registry to get the badge. */
 export default function VerificationScreen() {
   const { t } = useLanguage();
   const [info, setInfo] = useState<VerificationInfo | null>(null);
   const [vatNumber, setVatNumber] = useState("");
+  const [businessName, setBusinessName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const cooperative = info?.seller_type === "COOPERATIVE";
 
   useEffect(() => {
     let alive = true;
@@ -27,11 +30,28 @@ export default function VerificationScreen() {
         setInfo(fresh);
         setVatNumber((current) => current || fresh.vat_number || "");
       })
+      .then(() => api.getMe())
+      .then((me) => {
+        if (alive && me?.business_name) setBusinessName((current) => current || me.business_name);
+      })
       .catch((err) => Alert.alert(t("error"), errorText(err, t("error"))));
     return () => {
       alive = false;
     };
   }, [t]);
+
+  const chooseSellerType = async (type: SellerType) => {
+    if (!info || info.seller_type === type || switching) return;
+    setSwitching(true);
+    try {
+      await api.updateMe({ seller_type: type });
+      setInfo({ ...info, seller_type: type });
+    } catch (err) {
+      Alert.alert(t("error"), errorText(err, t("error")));
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const verify = async () => {
     const digits = vatNumber.replace(/\D/g, "");
@@ -39,9 +59,13 @@ export default function VerificationScreen() {
       Alert.alert(t("error"), t("accountVatInvalid"));
       return;
     }
+    if (cooperative && !businessName.trim()) {
+      Alert.alert(t("error"), t("cooperativeNameMissing"));
+      return;
+    }
     setBusy(true);
     try {
-      const result = await api.verifyMe(digits);
+      const result = await api.verifyMe(digits, cooperative ? businessName.trim() : undefined);
       setInfo(result);
       if (result.status === "VERIFIED") {
         Alert.alert(t("verifiedTitle"), t("verifiedBody"));
@@ -65,7 +89,7 @@ export default function VerificationScreen() {
     <ScrollView style={s.scroll} contentContainerStyle={s.content} {...KEYBOARD_SCROLL_PROPS}>
       {info.status === "VERIFIED" ? (
         <View style={styles.statusCard}>
-          <VerifiedBadge />
+          <VerifiedBadge cooperative={cooperative} />
           <Text style={s.body}>{t("verifiedBody")}</Text>
           {info.registered_name ? (
             <Text style={s.hint}>
@@ -85,8 +109,33 @@ export default function VerificationScreen() {
         </View>
       ) : (
         <>
-          <Text style={s.body}>{t("verificationIntro")}</Text>
-          <Text style={s.hint}>{t("verificationWhy")}</Text>
+          <Text style={s.label}>{t("sellerTypeLabel")}</Text>
+          <View style={styles.segment} accessibilityRole="radiogroup">
+            {(["FARMER", "COOPERATIVE"] as const).map((type) => {
+              const selected = (info.seller_type ?? "FARMER") === type;
+              return (
+                <Pressable
+                  key={type}
+                  style={[styles.segmentItem, selected && styles.segmentItemActive]}
+                  onPress={() => void chooseSellerType(type)}
+                  disabled={switching}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <Ionicons
+                    name={type === "COOPERATIVE" ? "people" : "person"}
+                    size={16}
+                    color={selected ? "#fff" : uiTheme.colors.text}
+                  />
+                  <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>
+                    {t(type === "COOPERATIVE" ? "sellerTypeCooperative" : "sellerTypeFarmer")}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={s.body}>{t(cooperative ? "cooperativeIntro" : "verificationIntro")}</Text>
+          <Text style={s.hint}>{t(cooperative ? "cooperativeWhy" : "verificationWhy")}</Text>
           {info.note ? (
             <View style={styles.noteCard}>
               <Text style={styles.noteText}>{info.note}</Text>
@@ -101,6 +150,18 @@ export default function VerificationScreen() {
             maxLength={11}
             placeholder="123456789"
           />
+          {cooperative ? (
+            <>
+              <Text style={s.label}>{t("cooperativeName")}</Text>
+              <TextInput
+                style={s.input}
+                value={businessName}
+                onChangeText={setBusinessName}
+                placeholder={t("cooperativeNamePlaceholder")}
+                maxLength={255}
+              />
+            </>
+          ) : null}
           <Pressable
             style={[s.primaryBtn, busy && s.btnDisabled]}
             onPress={() => void verify()}
@@ -153,5 +214,32 @@ const styles = StyleSheet.create({
   },
   cap: {
     marginTop: 8,
+  },
+  segment: {
+    gap: 8,
+  },
+  segmentItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: uiTheme.radius.control,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    backgroundColor: uiTheme.colors.surface,
+  },
+  segmentItemActive: {
+    backgroundColor: uiTheme.colors.primary,
+    borderColor: uiTheme.colors.primary,
+  },
+  segmentText: {
+    flexShrink: 1,
+    fontSize: 15,
+    fontWeight: "600",
+    color: uiTheme.colors.text,
+  },
+  segmentTextActive: {
+    color: "#fff",
   },
 });

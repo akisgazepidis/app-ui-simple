@@ -11,34 +11,41 @@ import type { GreekRegionalUnit } from "../data/greeceRegions";
 import { useLanguage } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
 
-interface GreekRegionalUnitDropdownProps {
-  value: GreekRegionalUnit | "";
-  onChange: (value: GreekRegionalUnit) => void;
+interface GreekRegionalUnitDropdownProps<T extends string> {
+  value: T | "";
+  onChange: (value: T) => void;
   placeholder: string;
+  /** Choices to list; the regional units when left out. */
+  options?: readonly T[];
+  /** Shown when the search matches nothing. */
+  emptyText?: string;
   /** Called when the list opens or its search box gets focus, with the dropdown's view. */
   onOpen?: (view: React.ComponentRef<typeof View> | null) => void;
 }
 
-export default function GreekRegionalUnitDropdown({
+export default function GreekRegionalUnitDropdown<
+  T extends string = GreekRegionalUnit,
+>({
   value,
   onChange,
   placeholder,
+  options,
+  emptyText,
   onOpen,
-}: GreekRegionalUnitDropdownProps) {
+}: GreekRegionalUnitDropdownProps<T>) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const wrapperRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const filteredUnits = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = plain(search.trim());
+    const list = (options ?? GREECE_REGIONAL_UNITS) as readonly T[];
 
-    return GREECE_REGIONAL_UNITS.filter((unit) =>
-      unit.toLowerCase().includes(query)
-    );
-  }, [search]);
+    return list.filter((unit) => plain(unit).includes(query));
+  }, [search, options]);
 
-  const selectUnit = (unit: GreekRegionalUnit) => {
+  const selectUnit = (unit: T) => {
     onChange(unit);
     setSearch("");
     setOpen(false);
@@ -79,7 +86,7 @@ export default function GreekRegionalUnitDropdown({
             keyboardShouldPersistTaps="handled"
           >
             {filteredUnits.length === 0 ? (
-              <Text style={styles.emptyText}>{t("noRegionalUnitsFound")}</Text>
+              <Text style={styles.emptyText}>{emptyText ?? t("noRegionalUnitsFound")}</Text>
             ) : (
               filteredUnits.map((unit) => {
                 const selected = unit === value;
@@ -107,6 +114,11 @@ export default function GreekRegionalUnitDropdown({
       ) : null}
     </View>
   );
+}
+
+/** Lower case without accents, so "αγρινιο" finds "Αγρινίου". */
+function plain(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 const styles = StyleSheet.create({

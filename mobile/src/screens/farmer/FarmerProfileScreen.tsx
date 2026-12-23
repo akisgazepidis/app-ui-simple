@@ -16,7 +16,7 @@ import { Text, TextInput } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
-import type { Batch, Farm, FarmerProfile, Product } from "../../types";
+import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
 import { qualityLabel } from "../../utils/batchLabels";
@@ -24,7 +24,17 @@ import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
 import VerifiedBadge from "../../components/VerifiedBadge";
+import CooperativeBadge from "../../components/CooperativeBadge";
 import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
+import { getMunicipalities, placeLabel } from "../../data/greeceMunicipalities";
+import { formatArea, parseArea } from "../../utils/farmArea";
+import CertificationBadges from "../../components/CertificationBadges";
+import {
+  CERTIFICATIONS,
+  CERTIFICATION_STYLE,
+  toggleCertification,
+} from "../../data/certifications";
+import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { getGreekRegionalUnit } from "../../data/greeceRegions";
 import type { GreekRegionalUnit } from "../../data/greeceRegions";
 import { uiTheme } from "../../theme/uiTheme";
@@ -67,6 +77,8 @@ interface FarmerProfileScreenProps {
   /** Given only on the farmer's own tab: shows the buyer/farmer switch. */
   mode?: AppMode;
   onChangeMode?: (mode: AppMode) => void;
+  /** Tapping the stars: the farmer's reviews. */
+  onOpenReviews?: (farmerId: number) => void;
 }
 
 export default function FarmerProfileScreen({
@@ -81,6 +93,7 @@ export default function FarmerProfileScreen({
   onBack,
   mode,
   onChangeMode,
+  onOpenReviews,
 }: FarmerProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -108,12 +121,15 @@ export default function FarmerProfileScreen({
     null
   );
   const [editProductDescription, setEditProductDescription] = useState("");
+  const [editProductCerts, setEditProductCerts] = useState<Certification[]>([]);
   const [savingProduct, setSavingProduct] = useState(false);
 
   const [showAddFarm, setShowAddFarm] = useState(false);
   const [farmName, setFarmName] = useState("");
   const [farmRegion, setFarmRegion] = useState<GreekRegionalUnit | "">("");
+  const [farmMunicipality, setFarmMunicipality] = useState("");
   const [farmAltitude, setFarmAltitude] = useState("");
+  const [farmArea, setFarmArea] = useState("");
   const [addingFarm, setAddingFarm] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
 
@@ -125,8 +141,7 @@ export default function FarmerProfileScreen({
   );
   const [editFarmMunicipality, setEditFarmMunicipality] = useState("");
   const [editFarmAltitude, setEditFarmAltitude] = useState("");
-  const [editFarmCertifications, setEditFarmCertifications] = useState("");
-  const [editFarmHubName, setEditFarmHubName] = useState("");
+  const [editFarmArea, setEditFarmArea] = useState("");
 
   // Lots buyers can buy, shown under each product.
   const showLots = !isOwner && !!onSelectBatch;
@@ -471,8 +486,9 @@ export default function FarmerProfileScreen({
     setEditFarmAltitude(
       farm.altitude_m != null ? String(farm.altitude_m) : ""
     );
-    setEditFarmCertifications(farm.certifications ?? "");
-    setEditFarmHubName(farm.hub_name ?? "");
+    setEditFarmArea(
+      farm.area_stremmata != null ? formatArea(farm.area_stremmata).replace(",", ".") : ""
+    );
     setShowAddFarm(false);
     handleCloseEditProduct();
     setEditFarmId(farm.id);
@@ -497,6 +513,12 @@ export default function FarmerProfileScreen({
       return;
     }
 
+    const area = parseArea(editFarmArea);
+    if (Number.isNaN(area)) {
+      Alert.alert(t("error"), t("areaInvalid"));
+      return;
+    }
+
     setSavingFarm(true);
 
     try {
@@ -505,8 +527,7 @@ export default function FarmerProfileScreen({
         region,
         municipality: editFarmMunicipality.trim() || null,
         altitude_m: altitude,
-        certifications: editFarmCertifications.trim() || null,
-        hub_name: editFarmHubName.trim() || null,
+        area_stremmata: area,
       });
 
       setEditFarmId(null);
@@ -553,12 +574,14 @@ export default function FarmerProfileScreen({
     setEditingProduct(product);
     setEditProductVariety(product.variety ?? null);
     setEditProductDescription(product.description ?? "");
+    setEditProductCerts(product.certifications ?? []);
   };
 
   const handleCloseEditProduct = () => {
     setEditingProduct(null);
     setEditProductVariety(null);
     setEditProductDescription("");
+    setEditProductCerts([]);
   };
 
   const handleSaveProduct = async () => {
@@ -570,6 +593,7 @@ export default function FarmerProfileScreen({
       await api.updateFarmProduct(editingProduct.farm_id, editingProduct.id, {
         variety: editProductVariety,
         description: editProductDescription.trim() || null,
+        certifications: editProductCerts,
       });
       handleCloseEditProduct();
       await loadProfile(false);
@@ -633,18 +657,28 @@ export default function FarmerProfileScreen({
       return;
     }
 
+    const parsedArea = parseArea(farmArea);
+    if (Number.isNaN(parsedArea)) {
+      Alert.alert(t("error"), t("areaInvalid"));
+      return;
+    }
+
     setAddingFarm(true);
 
     try {
       const created = await api.createFarm({
         name: cleanName,
         region: cleanRegion,
+        municipality: farmMunicipality || undefined,
         altitude_m: parsedAltitude,
+        area_stremmata: parsedArea,
       });
 
       setFarmName("");
       setFarmRegion("");
+      setFarmMunicipality("");
       setFarmAltitude("");
+      setFarmArea("");
       setShowAddFarm(false);
       setSelectedFarmId(created.id);
       await loadProfile();
@@ -747,9 +781,23 @@ export default function FarmerProfileScreen({
 
             <View style={styles.heroInfo}>
               <Text style={styles.heroName}>{profile.full_name}</Text>
-              {profile.is_verified ? <VerifiedBadge style={styles.heroVerified} /> : null}
+              {profile.is_verified ? (
+                <VerifiedBadge
+                  cooperative={profile.seller_type === "COOPERATIVE"}
+                  style={styles.heroVerified}
+                />
+              ) : profile.seller_type === "COOPERATIVE" ? (
+                <CooperativeBadge style={styles.heroVerified} />
+              ) : null}
 
-              <View style={styles.heroRatingRow}>
+              <Pressable
+                style={styles.heroRatingRow}
+                onPress={onOpenReviews ? () => onOpenReviews(farmerId) : undefined}
+                disabled={!onOpenReviews}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t("reviewsTitle")}
+              >
                 <StarRating
                   value={profile.rating_average ?? 0}
                   size={17}
@@ -760,7 +808,10 @@ export default function FarmerProfileScreen({
                     ? `${(profile.rating_average ?? 0).toFixed(1)} (${profile.rating_count})`
                     : t("noRatingsYet")}
                 </Text>
-              </View>
+                {onOpenReviews ? (
+                  <Ionicons name="chevron-forward" size={16} color="rgba(255, 255, 255, 0.85)" />
+                ) : null}
+              </Pressable>
             </View>
           </Animated.View>
         </View>
@@ -863,7 +914,10 @@ export default function FarmerProfileScreen({
 
                 <GreekRegionalUnitDropdown
                   value={farmRegion}
-                  onChange={(unit) => setFarmRegion(unit)}
+                  onChange={(unit) => {
+                    if (unit !== farmRegion) setFarmMunicipality("");
+                    setFarmRegion(unit);
+                  }}
                   placeholder={t("regionalUnitPlaceholder")}
                   onOpen={(view) =>
                     revealViewInScroll(
@@ -875,12 +929,38 @@ export default function FarmerProfileScreen({
                   }
                 />
 
+                {farmRegion ? (
+                  <GreekRegionalUnitDropdown
+                    value={farmMunicipality}
+                    onChange={setFarmMunicipality}
+                    options={getMunicipalities(farmRegion)}
+                    placeholder={t("municipalityPlaceholder")}
+                    emptyText={t("noMunicipalitiesFound")}
+                    onOpen={(view) =>
+                      revealViewInScroll(
+                        scrollRef.current,
+                        scrollYRef.current,
+                        view,
+                        insets.top + 80
+                      )
+                    }
+                  />
+                ) : null}
+
                 <TextInput
                   style={styles.input}
                   placeholder={t("altitudeOptionalLabel")}
                   value={farmAltitude}
                   onChangeText={setFarmAltitude}
                   keyboardType="numeric"
+                />
+
+                <TextInput
+                  style={styles.input}
+                  placeholder={t("areaOptionalLabel")}
+                  value={farmArea}
+                  onChangeText={(text) => setFarmArea(sanitizeDecimalInput(text))}
+                  keyboardType="decimal-pad"
                 />
 
                 <Pressable
@@ -941,7 +1021,7 @@ export default function FarmerProfileScreen({
                         {farm.name}
                       </Text>
 
-                      {farm.region || farm.altitude_m != null ? (
+                      {farm.region || farm.altitude_m != null || farm.area_stremmata != null ? (
                         <View style={styles.farmMetaRow}>
                           {farm.region ? (
                             <>
@@ -951,7 +1031,7 @@ export default function FarmerProfileScreen({
                                 color={uiTheme.colors.muted}
                               />
                               <Text style={styles.farmMetaText} numberOfLines={1}>
-                                {farm.region}
+                                {placeLabel(farm.region, farm.municipality)}
                               </Text>
                             </>
                           ) : null}
@@ -966,6 +1046,24 @@ export default function FarmerProfileScreen({
                               />
                               <Text style={styles.farmMetaText}>
                                 {farm.altitude_m} m
+                              </Text>
+                            </>
+                          ) : null}
+
+                          {farm.area_stremmata != null ? (
+                            <>
+                              <MaterialCommunityIcons
+                                name="texture-box"
+                                size={16}
+                                color={uiTheme.colors.muted}
+                                style={
+                                  farm.region || farm.altitude_m != null
+                                    ? styles.farmMetaGap
+                                    : undefined
+                                }
+                              />
+                              <Text style={styles.farmMetaText}>
+                                {formatArea(farm.area_stremmata)} {t("stremmataShort")}
                               </Text>
                             </>
                           ) : null}
@@ -1043,7 +1141,10 @@ export default function FarmerProfileScreen({
 
                       <GreekRegionalUnitDropdown
                         value={editFarmRegion}
-                        onChange={(unit) => setEditFarmRegion(unit)}
+                        onChange={(unit) => {
+                          if (unit !== editFarmRegion) setEditFarmMunicipality("");
+                          setEditFarmRegion(unit);
+                        }}
                         placeholder={t("regionalUnitPlaceholder")}
                         onOpen={(view) =>
                           revealViewInScroll(
@@ -1055,12 +1156,23 @@ export default function FarmerProfileScreen({
                         }
                       />
 
-                      <TextInput
-                        style={styles.input}
-                        placeholder={t("municipalityPlaceholder")}
-                        value={editFarmMunicipality}
-                        onChangeText={setEditFarmMunicipality}
-                      />
+                      {editFarmRegion ? (
+                        <GreekRegionalUnitDropdown
+                          value={editFarmMunicipality}
+                          onChange={setEditFarmMunicipality}
+                          options={getMunicipalities(editFarmRegion)}
+                          placeholder={t("municipalityPlaceholder")}
+                          emptyText={t("noMunicipalitiesFound")}
+                          onOpen={(view) =>
+                            revealViewInScroll(
+                              scrollRef.current,
+                              scrollYRef.current,
+                              view,
+                              insets.top + 80
+                            )
+                          }
+                        />
+                      ) : null}
 
                       <TextInput
                         style={styles.input}
@@ -1072,16 +1184,10 @@ export default function FarmerProfileScreen({
 
                       <TextInput
                         style={styles.input}
-                        placeholder={t("certificationsPlaceholder")}
-                        value={editFarmCertifications}
-                        onChangeText={setEditFarmCertifications}
-                      />
-
-                      <TextInput
-                        style={styles.input}
-                        placeholder={t("collectionPointPlaceholder")}
-                        value={editFarmHubName}
-                        onChangeText={setEditFarmHubName}
+                        placeholder={t("areaOptionalLabel")}
+                        value={editFarmArea}
+                        onChangeText={(text) => setEditFarmArea(sanitizeDecimalInput(text))}
+                        keyboardType="decimal-pad"
                       />
 
                       <View style={styles.editFarmActions}>
@@ -1149,6 +1255,10 @@ export default function FarmerProfileScreen({
                             </Pressable>
                           ) : null}
                         </View>
+                        <CertificationBadges
+                          codes={product.certifications}
+                          style={styles.productCerts}
+                        />
                         {product.description ? (
                           <Text style={styles.productDesc}>
                             {product.description}
@@ -1328,6 +1438,43 @@ export default function FarmerProfileScreen({
                             </View>
                           </>
                         ) : null}
+
+                        <Text style={styles.formLabel}>
+                          {t("certificationsLabel")}
+                        </Text>
+                        <View style={styles.varietyChips}>
+                          {CERTIFICATIONS.map((code) => {
+                            const active = editProductCerts.includes(code);
+
+                            return (
+                              <Pressable
+                                key={code}
+                                style={[
+                                  styles.varietyChip,
+                                  active && styles.varietyChipActive,
+                                ]}
+                                onPress={() =>
+                                  setEditProductCerts((current) =>
+                                    toggleCertification(current, code)
+                                  )
+                                }
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: active }}
+                              >
+                                <Text
+                                  style={[
+                                    styles.varietyChipText,
+                                    active && styles.varietyChipTextActive,
+                                  ]}
+                                >
+                                  {active ? "✓ " : ""}
+                                  {t(CERTIFICATION_STYLE[code].label)}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                        <Text style={styles.certHint}>{t("certificationsHint")}</Text>
 
                         <Text style={styles.formLabel}>
                           {t("descriptionOptional")}
@@ -1825,9 +1972,18 @@ const styles = StyleSheet.create({
   },
   farmMetaRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 3,
     marginTop: 3,
+  },
+  productCerts: {
+    marginTop: 4,
+  },
+  certHint: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
+    marginTop: -2,
   },
   farmMetaGap: {
     marginLeft: 8,

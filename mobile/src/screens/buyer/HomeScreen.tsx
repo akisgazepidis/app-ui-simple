@@ -18,16 +18,14 @@ import { api } from "../../api/client";
 import {
   EARTH_CATEGORIES,
   EarthCategory,
+  CATEGORY_TRANSLATION_KEYS,
+  categoryTileLabel,
 } from "../../data/earthProductCategories";
-import { getCategoryEmoji } from "../../data/earthProductIcons";
 import CartButton from "../../components/CartButton";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
-import { ProductIcon } from "../../components/ProductIcon";
+import { CategoryIcon, ProductIcon } from "../../components/ProductIcon";
 import type { Batch, CatalogSearchItem, FarmerProfile, User } from "../../types";
-import {
-  useLanguage,
-  type TranslationKey,
-} from "../../i18n/LanguageContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 import {
   isFarmerSaved,
   toggleSavedFarmer,
@@ -54,16 +52,6 @@ interface BuyerCatalogScreenProps {
   onSelectHarvestProduct?: (productName: string) => void;
 }
 
-const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
-  "Φρούτα": "categoryFruits",
-  "Λαχανικά": "categoryVegetables",
-  "Όσπρια": "categoryLegumes",
-  "Δημητριακά": "categoryGrains",
-  "Μπαχαρικά": "categorySpices",
-  "Ελαιούχα": "categoryOilseeds",
-  "Φαρμακευτικά": "categoryMedicinal",
-  "Μανιτάρια": "categoryMushrooms",
-};
 
 const CATEGORY_PILL_GAP = 6;
 
@@ -423,19 +411,18 @@ export default function BuyerCatalogScreen({
                 accessibilityLabel={t(CATEGORY_TRANSLATION_KEYS[category])}
                 accessibilityState={{ selected: active }}
               >
-                <Text style={styles.categoryIcon}>
-                  {getCategoryEmoji(category)}
-                </Text>
+                <CategoryIcon category={category} style={styles.categoryIcon} />
                 <Text
                   style={[
                     styles.productPillText,
                     active && styles.productPillTextActive,
                   ]}
-                  numberOfLines={1}
+                  // Two words or more wrap onto a second line; one long word shrinks to fit.
+                  numberOfLines={t(CATEGORY_TRANSLATION_KEYS[category]).includes(" ") ? 2 : 1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.75}
                 >
-                  {t(CATEGORY_TRANSLATION_KEYS[category])}
+                  {categoryTileLabel(t(CATEGORY_TRANSLATION_KEYS[category]))}
                 </Text>
               </Pressable>
             );
@@ -619,13 +606,15 @@ const styles = StyleSheet.create({
     gap: CATEGORY_PILL_GAP,
     paddingVertical: 2,
   },
+  // Icons start at the same height whether the label takes one line or two.
   productPill: {
     width: 82,
     height: 126,
     borderRadius: 16,
     backgroundColor: "transparent",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-start",
+    paddingTop: 16,
     gap: 5,
   },
   categoryIcon: {
@@ -636,6 +625,8 @@ const styles = StyleSheet.create({
   },
   productPillText: {
     fontSize: 14,
+    lineHeight: 18,
+    minHeight: 36,
     fontWeight: "600",
     color: "#1f2937",
     textAlign: "center",

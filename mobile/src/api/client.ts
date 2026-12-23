@@ -1,5 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 import type {
+  Certification,
   Batch,
   BuyerOrder,
   FarmerSale,
@@ -7,6 +10,8 @@ import type {
   Product,
   User,
   VerificationInfo,
+  FarmerReviews,
+  Review,
 } from "../types";
 import { File as ExpoFile } from "expo-file-system";
 
@@ -25,15 +30,35 @@ export interface DeliveryDetails {
 
 export const API_BASE_URL = "http://192.168.1.85:8000";
 
+// The sign-in token lives in the Keychain (iOS) / Keystore (Android), not in
+// plain app storage. The web build has no secure store and keeps AsyncStorage.
+const secureStoreAvailable = Platform.OS !== "web";
+
 export async function setToken(token: string) {
-  await AsyncStorage.setItem(TOKEN_KEY, token);
+  if (secureStoreAvailable) {
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
+  } else {
+    await AsyncStorage.setItem(TOKEN_KEY, token);
+  }
 }
 
 export async function getToken(): Promise<string | null> {
-  return AsyncStorage.getItem(TOKEN_KEY);
+  if (!secureStoreAvailable) return AsyncStorage.getItem(TOKEN_KEY);
+
+  const token = await SecureStore.getItemAsync(TOKEN_KEY);
+  if (token) return token;
+
+  // Older versions kept it in AsyncStorage: move it over once.
+  const legacy = await AsyncStorage.getItem(TOKEN_KEY);
+  if (legacy) {
+    await SecureStore.setItemAsync(TOKEN_KEY, legacy);
+    await AsyncStorage.removeItem(TOKEN_KEY);
+  }
+  return legacy;
 }
 
 export async function clearToken() {
+  if (secureStoreAvailable) await SecureStore.deleteItemAsync(TOKEN_KEY);
   await AsyncStorage.removeItem(TOKEN_KEY);
 }
 
@@ -77,7 +102,9 @@ export const api = {
     });
 
     if (!res.ok) {
-      throw new Error("Λάθος email ή κωδικός");
+      // 429: too many tries; the server says how long to wait.
+      const detail = res.status === 429 ? await res.json().then((b) => b?.detail, () => null) : null;
+      throw new Error(typeof detail === "string" ? detail : "Λάθος email ή κωδικός");
     }
 
     const data = await res.json();
@@ -92,6 +119,7 @@ export const api = {
       region?: string;
       municipality?: string | null;
       altitude_m?: number | null;
+      area_stremmata?: number | null;
       certifications?: string | null;
       hub_name?: string | null;
     }
@@ -110,7 +138,6 @@ export const api = {
     birth_date?: string;
     business_name?: string;
     region?: string;
-    avatar_url?: string;
   }) {
     const data = await request<{ access_token: string; user: any }>("/auth/register", {
       method: "POST",
@@ -130,10 +157,10 @@ export const api = {
   getVerification: () => request<VerificationInfo>("/profile/me/verification"),
 
   /** Checks the ΑΦΜ in ΑΑΔΕ's registry: verified, or waiting for a manual check. */
-  verifyMe: (vatNumber: string) =>
+  verifyMe: (vatNumber: string, businessName?: string) =>
     request<VerificationInfo>("/profile/me/verification", {
       method: "POST",
-      body: JSON.stringify({ vat_number: vatNumber }),
+      body: JSON.stringify({ vat_number: vatNumber, business_name: businessName || undefined }),
     }),
 
   /** The buyer reports a problem with an order (stops it completing by itself). */
@@ -143,11 +170,13 @@ export const api = {
       body: JSON.stringify({ dispute_reason: reason }),
     }),
 
+  /** Signs out every other device; this one gets a fresh token. */
   changePassword: async (currentPassword: string, newPassword: string) => {
-    await request<void>("/profile/me/password", {
+    const data = await request<{ access_token: string; user: User }>("/profile/me/password", {
       method: "POST",
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     });
+    await setToken(data.access_token);
   },
 
   /** Emails a 6-digit code (the answer is the same if there is no such account). */
@@ -205,12 +234,25 @@ export const api = {
   },
 
   /** Rate the farmer of a delivered order (1-5). Final: cannot be changed. */
-  rateOrder: async (orderId: number, stars: number) => {
+  rateOrder: async (orderId: number, stars: number, comment?: string) => {
     return request<{ order_id: number; stars: number }>(
       `/orders/${orderId}/rating`,
-      { method: "POST", body: JSON.stringify({ stars }) }
+      {
+        method: "POST",
+        body: JSON.stringify({ stars, comment: comment?.trim() || null }),
+      }
     );
   },
+
+  getFarmerReviews: (farmerId: number) =>
+    request<FarmerReviews>(`/farmers/${farmerId}/reviews`),
+
+  /** The farmer answers a review, once. */
+  replyToReview: (reviewId: number, reply: string) =>
+    request<Review>(`/reviews/${reviewId}/reply`, {
+      method: "POST",
+      body: JSON.stringify({ reply }),
+    }),
 
   /** The buyer scanned the courier's delivery QR: completes the order. */
   confirmDelivery: async (code: string) => {
@@ -291,6 +333,7 @@ export const api = {
     region: string;
     municipality?: string;
     altitude_m?: number | null;
+    area_stremmata?: number | null;
     certifications?: string;
     hub_name?: string;
   }) {
@@ -303,7 +346,11 @@ export const api = {
   updateFarmProduct: async (
     farmId: number,
     productId: number,
-    payload: { variety?: string | null; description?: string | null }
+    payload: {
+      variety?: string | null;
+      description?: string | null;
+      certifications?: Certification[];
+    }
   ) => {
     return request<Product>(`/farms/${farmId}/products/${productId}`, {
       method: "PATCH",

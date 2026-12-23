@@ -12,6 +12,7 @@ import { api } from "../../api/client";
 import {
   EARTH_CATEGORIES,
   type EarthCategory,
+  CATEGORY_TRANSLATION_KEYS,
 } from "../../data/earthProductCategories";
 import {
   EARTH_PRODUCTS,
@@ -21,21 +22,11 @@ import {
 import { matchesSearch } from "../../utils/searchText";
 import { KEYBOARD_SCROLL_PROPS, revealViewInScroll } from "../../utils/keyboard";
 import { getCategoryEmoji, getProductEmoji } from "../../data/earthProductIcons";
-import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 import type { Farm } from "../../types";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { uiTheme } from "../../theme/uiTheme";
 
-const CATEGORY_TRANSLATION_KEYS: Record<EarthCategory, TranslationKey> = {
-  Φρούτα: "categoryFruits",
-  Λαχανικά: "categoryVegetables",
-  Όσπρια: "categoryLegumes",
-  Δημητριακά: "categoryGrains",
-  Ελαιούχα: "categoryOilseeds",
-  Μπαχαρικά: "categorySpices",
-  Φαρμακευτικά: "categoryMedicinal",
-  Μανιτάρια: "categoryMushrooms",
-};
 
 interface AddProductScreenProps {
   farms: Farm[];

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { placeLabel } from "../../data/greeceMunicipalities";
+import CertificationBadges from "../../components/CertificationBadges";
 import {
   ActivityIndicator,
   Alert,
@@ -121,6 +123,8 @@ export default function ProductDetailScreen({
             </View>
           </View>
 
+          <CertificationBadges codes={item.product_certifications} />
+
           <View style={styles.infoRow}>
             <Text style={styles.label}>{t("farmer")}:</Text>
             <Text style={styles.value}>{item.farmer_name}</Text>
@@ -128,7 +132,7 @@ export default function ProductDetailScreen({
 
           <View style={styles.infoRow}>
             <Text style={styles.label}>{t("region")}:</Text>
-            <Text style={styles.value}>{item.region}</Text>
+            <Text style={styles.value}>{placeLabel(item.region, item.municipality)}</Text>
           </View>
 
           {item.altitude_m !== null && item.altitude_m !== undefined ? (
