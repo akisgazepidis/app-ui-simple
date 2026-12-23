@@ -23,9 +23,10 @@ def reservation_mode(db: Session) -> bool:
     return get_float_setting(db, "reservation_mode", 0) == 1
 
 
-def can_cancel(order: Order, shipment: Shipment | None) -> bool:
+def can_cancel(order: Order, shipment: Shipment | None, batch: HarvestBatch | None = None) -> bool:
     return (
         order.is_reservation
+        and (batch is None or batch.received_at is None)
         and order.status == OrderStatus.ESCROW_LOCKED
         and (shipment is None or shipment.status == ShipmentStatus.PENDING_DROPOFF)
     )
@@ -51,7 +52,7 @@ def cancel_overdue_reservations(db: Session, now: datetime | None = None) -> lis
         .join(Shipment, Shipment.order_id == Order.id)
         .join(HarvestBatch, HarvestBatch.id == Order.batch_id)
         .where(Order.is_reservation.is_(True), Order.status == OrderStatus.ESCROW_LOCKED,
-               Shipment.status == ShipmentStatus.PENDING_DROPOFF)
+               Shipment.status == ShipmentStatus.PENDING_DROPOFF, HarvestBatch.received_at.is_(None))
         .with_for_update(of=Order, skip_locked=True)
     ).all()
     done = []

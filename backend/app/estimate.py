@@ -16,6 +16,8 @@ def visible_pct(db: Session) -> float:
 
 
 def buyable_kg(batch: HarvestBatch, pct: float) -> Decimal:
+    if batch.sorting_closed_at is not None:  # after sorting the real kilos are known: whatever is left is for sale
+        return batch.remaining_quantity_kg
     shown = (batch.total_quantity_kg * Decimal(str(pct)) / Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     sold = batch.total_quantity_kg - batch.remaining_quantity_kg
     return max(Decimal("0.00"), min(batch.remaining_quantity_kg, shown - sold))

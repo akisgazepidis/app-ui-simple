@@ -262,6 +262,11 @@ class HarvestBatch(Base):
     # (see app/harvest_seasons.py).
     lot_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     season_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Weighing and sorting at the collection centre (phase 1): kilos received, kilos left after sorting.
+    received_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sorted_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    sorting_closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     season_label: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[BatchStatus] = mapped_column(Enum(BatchStatus), default=BatchStatus.OPEN, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

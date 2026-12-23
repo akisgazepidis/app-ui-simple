@@ -1,3 +1,4 @@
+import HubPanel from "../../components/HubPanel";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -238,6 +239,7 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
               {t(isFarmer ? "salesTitle" : "myOrdersTitle")}
             </Text>
           </View>
+          {isFarmer ? <HubPanel /> : null}
           {isFarmer && verification ? (
             <SalesCapBanner info={verification} onVerify={onOpenVerification} />
           ) : null}

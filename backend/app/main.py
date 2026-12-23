@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from app.harvest_seasons import assign_lot, season_for
 from app.shipping import get_area, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
+from app.hub_ops import router as hub_router
 from app.reservations import can_cancel, cancel_reservation, reservation_mode
 from app.estimate import buyable_kg, visible_pct
 from app.hidden_products import is_hidden_product
@@ -237,6 +238,7 @@ app = FastAPI(
 app.include_router(courier_router)
 app.include_router(account_router)
 app.include_router(verification_router)
+app.include_router(hub_router)
 app.include_router(reviews_router)
 
 
@@ -1049,7 +1051,7 @@ def _order_list_item(
         "status": order.status,
         "created_at": order.created_at,
         "is_reservation": order.is_reservation,
-        "can_cancel": can_cancel(order, shipment),
+        "can_cancel": can_cancel(order, shipment, batch),
         "product_name": batch.product_name,
         "variety": batch.variety,
         "farm_id": farm.id,
@@ -1187,7 +1189,7 @@ def cancel_order(order_id: int, db: Session = Depends(get_db), current_user: Use
     if not order or order.buyer_id != current_user.id:
         raise HTTPException(404, "Order not found")
     shipment = db.execute(select(Shipment).where(Shipment.order_id == order.id)).scalar_one_or_none()
-    if not can_cancel(order, shipment):
+    if not can_cancel(order, shipment, db.get(HarvestBatch, order.batch_id)):
         raise HTTPException(400, "This order can no longer be cancelled")
     cancel_reservation(db, order)
     db.commit()

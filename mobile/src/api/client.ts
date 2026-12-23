@@ -6,6 +6,7 @@ import type {
   Batch,
   BuyerOrder,
   FarmerSale,
+  HubBatch,
   Order,
   Product,
   User,
@@ -285,6 +286,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ reply }),
     }),
+
+  /** Batches at the collection centre this user works (empty for everyone else). */
+  getHubBatches: async () => request<HubBatch[]>("/hub/batches"),
+  hubReceive: async (batchId: number, kg: string) =>
+    request<HubBatch>(`/hub/batches/${batchId}/receive`, { method: "POST", body: JSON.stringify({ kg }) }),
+  hubClose: async (batchId: number, kg: string) =>
+    request<HubBatch>(`/hub/batches/${batchId}/close`, { method: "POST", body: JSON.stringify({ kg }) }),
 
   /** The buyer cancels a reservation; the kilos go back to the harvest. */
   cancelOrder: async (orderId: number) => {

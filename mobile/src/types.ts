@@ -167,6 +167,23 @@ export interface BuyerOrder extends Order {
   can_cancel?: boolean;
 }
 
+export interface HubBatch {
+  id: number;
+  product_name: string;
+  farm_name: string;
+  grower_name?: string | null;
+  harvest_date: string;
+  quality_class?: string | null;
+  size_label?: string | null;
+  declared_kg: string;
+  reserved_kg: string;
+  received_kg?: string | null;
+  received_at?: string | null;
+  sorted_kg?: string | null;
+  sorting_closed_at?: string | null;
+  remaining_quantity_kg: string;
+}
+
 export type VerificationStatus = "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED";
 
 /** The farmer's verification and, while unverified, how much more they can sell. */
