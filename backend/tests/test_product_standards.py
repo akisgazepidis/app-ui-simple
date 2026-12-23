@@ -97,3 +97,8 @@ def test_unece_melons_have_two_classes_and_garlic_three():
     assert standard_for("Σκόρδα")["classes"] == ["EXTRA", "CLASS_I", "CLASS_II"]
     assert standard_for("Καρπούζια")["level"] == "unece" and standard_for("Ρόδια")["size_codes"]["E"]
     assert "2024-03" in standard_for("Πεπόνια")["source"]
+
+
+def test_more_unece_standards_have_three_classes():
+    for name in ("Καρότα", "Κολοκυθάκια", "Μελιτζάνες", "Καρύδια"):
+        assert standard_for(name)["classes"] == ["EXTRA", "CLASS_I", "CLASS_II"], name

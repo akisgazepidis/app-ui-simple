@@ -139,6 +139,27 @@ STANDARDS: dict[str, dict] = {
         "size_kind": "diameter_mm",
         "size_note": "Ελάχιστη διάμετρος: Έξτρα 45 mm, Ι και ΙΙ 30 mm· διαφορά στη συσκευασία έως 15 mm (μικρότερο < 40 mm) ή 20 mm",
     },
+    "Καρότα": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV10_Carrots_2023_e"),
+        "size_kind": "diameter_mm_or_weight_g",
+        "size_note": "Ελάχιστο: πρώιμα/μικρόριζα 10 mm ή 8 g, κανονικά 20 mm ή 50 g· μέγιστο για Έξτρα 40–45 mm ή 150–200 g· διαφορά στη συσκευασία έως 20 mm ή 150 g (Έξτρα), 30 mm ή 200 g (Ι)",
+    },
+    "Κολοκυθάκια": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV-41_Courgettes_2024_e").replace("2023-12", "2025-02"),
+        "size_kind": "length_cm_or_weight_g",
+        "size_note": "Ελάχιστο 7 cm μήκος ή 50 g· ομοιομορφία υποχρεωτική στις Έξτρα και Ι (διαφορά έως 7 cm / 14 cm ή 50 g / 100 g)",
+    },
+    "Μελιτζάνες": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV-05_Aubergines_2023_e").replace("2023-12", "2024-03"),
+        "size_kind": "diameter_mm_or_weight_g",
+        "size_note": "Διάμετρος, βάρος ή αριθμός τεμαχίων, χωρίς ελάχιστο· διαφορά στη συσκευασία έως 20 mm (επιμήκεις) ή 25 mm (στρογγυλές)",
+    },
+    # In-shell walnuts (UNECE DDP-01, 2025): sizing mandatory for Extra and I, optional for II.
+    "Καρύδια": {
+        "check": "primary", "level": "unece", "source": "https://unece.org/sites/default/files/2025-11/DDP-01-InshellWalnuts_2025_E_4_0.pdf",
+        "size_kind": "diameter_mm",
+        "size_note": "Ελάχιστη διάμετρος 26 mm (Έξτρα και Ι), 24 mm (ΙΙ)· ομοιομορφία έως 2 mm διαφορά",
+    },
     "Γκρέιπφρουτ": {**_LISTED, "size_note": "Κανόνας μεγέθους προς επιβεβαίωση"},
 }
 
