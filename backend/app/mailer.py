@@ -21,12 +21,12 @@ def send_email(to: str, subject: str, text: str) -> None:
         return
 
     message = EmailMessage()
-    message["From"] = os.getenv("MAIL_FROM", os.getenv("SMTP_USER", ""))
+    message["From"] = os.getenv("MAIL_FROM") or os.getenv("SMTP_USER", "")
     message["To"] = to
     message["Subject"] = subject
     message.set_content(text)
 
-    port = int(os.getenv("SMTP_PORT", "587"))
+    port = int(os.getenv("SMTP_PORT") or "587")
     user = os.getenv("SMTP_USER")
     password = os.getenv("SMTP_PASSWORD")
     try:

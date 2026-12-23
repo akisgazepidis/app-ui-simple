@@ -1,6 +1,7 @@
+from typing import Literal
 from datetime import date, datetime
 from decimal import Decimal
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from app.models import (
     BatchStatus,
     OrderStatus,
@@ -13,14 +14,14 @@ from app.models import (
 
 class UserRegister(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
+    # bcrypt reads at most 72 bytes; 128 characters keeps passphrases possible.
+    password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=50)
     birth_date: date | None = None
     business_name: str | None = Field(default=None, max_length=255)
     vat_number: str | None = Field(default=None, max_length=50)
     region: str | None = Field(default=None, max_length=100)
-    avatar_url: str | None = None
 
 
 class ProfileUpdate(BaseModel):
@@ -30,8 +31,9 @@ class ProfileUpdate(BaseModel):
     business_name: str | None = Field(default=None, max_length=255)
     vat_number: str | None = Field(default=None, max_length=50)
     region: str | None = Field(default=None, max_length=100)
-    avatar_url: str | None = None
+    # The photo is set only by uploading it (/profile/me/avatar), never as a link.
     onboarding_completed: bool | None = None
+    seller_type: Literal["FARMER", "COOPERATIVE"] | None = None
     delivery_address: str | None = Field(default=None, max_length=255)
     delivery_city: str | None = Field(default=None, max_length=120)
     delivery_postal_code: str | None = Field(default=None, max_length=20)
@@ -45,6 +47,7 @@ class UserResponse(BaseModel):
     birth_date: date | None = None
     role: UserRole
     farmer_enabled: bool = False
+    seller_type: str = "FARMER"
     business_name: str | None
     vat_number: str | None
     region: str | None
@@ -64,15 +67,42 @@ class TokenResponse(BaseModel):
     user: UserResponse
 
 
+# The certifications a product can carry, in the order they are shown.
+CERTIFICATIONS = ("ORGANIC", "IN_CONVERSION", "PDO", "PGI", "GLOBALGAP", "AGRO2")
+Certification = Literal["ORGANIC", "IN_CONVERSION", "PDO", "PGI", "GLOBALGAP", "AGRO2"]
+
+
+def _clean_certifications(value: list[str] | None) -> list[str] | None:
+    """Drops repeats, keeps the shown order, and refuses organic together with in-conversion."""
+    if value is None:
+        return None
+    chosen = [code for code in CERTIFICATIONS if code in value]
+    if "ORGANIC" in chosen and "IN_CONVERSION" in chosen:
+        raise ValueError("Ένα προϊόν είναι ή βιολογικό ή σε μετάβαση, όχι και τα δύο.")
+    return chosen
+
+
 class ProductCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    variety: str | None = None
-    description: str | None = None
+    variety: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+    certifications: list[Certification] = Field(default_factory=list, max_length=len(CERTIFICATIONS))
+
+    @field_validator("certifications")
+    @classmethod
+    def _certifications(cls, value):
+        return _clean_certifications(value)
 
 
 class ProductUpdate(BaseModel):
     variety: str | None = Field(default=None, max_length=100)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    certifications: list[Certification] | None = Field(default=None, max_length=len(CERTIFICATIONS))
+
+    @field_validator("certifications")
+    @classmethod
+    def _certifications(cls, value):
+        return _clean_certifications(value)
 
 
 class ProductResponse(BaseModel):
@@ -81,6 +111,7 @@ class ProductResponse(BaseModel):
     name: str
     variety: str | None = None
     description: str | None = None
+    certifications: list[str] = []
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -90,8 +121,9 @@ class FarmCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     region: str = Field(min_length=1, max_length=100)
     municipality: str | None = Field(default=None, max_length=100)
-    altitude_m: int | None = None
-    certifications: str | None = None
+    altitude_m: int | None = Field(default=None, ge=-500, le=3000)
+    area_stremmata: float | None = Field(default=None, gt=0, le=1_000_000)
+    certifications: str | None = Field(default=None, max_length=1000)
     hub_name: str | None = Field(default=None, max_length=255)
 
 
@@ -102,6 +134,7 @@ class FarmResponse(BaseModel):
     region: str
     municipality: str | None
     altitude_m: int | None = None
+    area_stremmata: float | None = None
     certifications: str | None
     hub_name: str | None
     created_at: datetime
@@ -123,6 +156,7 @@ class FarmerProfileResponse(BaseModel):
     rating_average: float | None = None
     rating_count: int = 0
     is_verified: bool = False
+    seller_type: str = "FARMER"
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -133,6 +167,7 @@ class CoverPhotoResponse(BaseModel):
 class CatalogSearchItem(BaseModel):
     farmer_id: int
     farmer_verified: bool = False
+    farmer_seller_type: str = "FARMER"
     farmer_name: str
     farmer_avatar_url: str | None = None
     farmer_cover_url: str | None = None
@@ -143,6 +178,7 @@ class CatalogSearchItem(BaseModel):
     altitude_m: int | None = None
     product_id: int | None = None
     product_name: str
+    product_certifications: list[str] = []
 
 
 class BatchCreate(BaseModel):
@@ -190,6 +226,8 @@ class BatchResponse(BaseModel):
     farm_name: str | None = None
     farmer_id: int | None = None
     farmer_verified: bool = False
+    farmer_seller_type: str = "FARMER"
+    product_certifications: list[str] = []
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -200,6 +238,7 @@ class DeliveryConfirm(BaseModel):
 
 class RatingCreate(BaseModel):
     stars: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=300)
 
 
 class RatingResponse(BaseModel):
@@ -235,8 +274,9 @@ class FarmUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     region: str | None = Field(default=None, min_length=1, max_length=100)
     municipality: str | None = Field(default=None, max_length=100)
-    altitude_m: int | None = None
-    certifications: str | None = None
+    altitude_m: int | None = Field(default=None, ge=-500, le=3000)
+    area_stremmata: float | None = Field(default=None, gt=0, le=1_000_000)
+    certifications: str | None = Field(default=None, max_length=1000)
     hub_name: str | None = Field(default=None, max_length=255)
 
 # --- Direct purchases (replace the offer/bid flow) ---------------------------
@@ -342,6 +382,8 @@ class AccountDelete(BaseModel):
 
 class VerificationRequest(BaseModel):
     vat_number: str = Field(min_length=9, max_length=20)
+    # A cooperative's registered name (επωνυμία); checked instead of the person's name.
+    business_name: str | None = Field(default=None, max_length=255)
 
 
 class VerificationActivity(BaseModel):
@@ -354,6 +396,7 @@ class VerificationResponse(BaseModel):
     """The farmer's verification and, while unverified, how much more they can sell."""
 
     status: str  # UNVERIFIED, PENDING_REVIEW or VERIFIED
+    seller_type: str = "FARMER"
     verified_at: datetime | None = None
     vat_number: str | None = None
     registered_name: str | None = None
@@ -362,3 +405,30 @@ class VerificationResponse(BaseModel):
     sales_total: Decimal
     sales_limit: Decimal | None = None
     sales_remaining: Decimal | None = None
+
+
+class ReviewReplyIn(BaseModel):
+    reply: str = Field(min_length=1, max_length=300)
+
+
+class ReviewResponse(BaseModel):
+    """One buyer's rating of a farmer, as everyone sees it."""
+
+    id: int
+    stars: int
+    comment: str | None = None
+    # A business name, or first name and initial: never the full name.
+    buyer_label: str
+    product_name: str | None = None
+    created_at: datetime
+    reply: str | None = None
+    replied_at: datetime | None = None
+
+
+class ReviewsResponse(BaseModel):
+    farmer_id: int
+    rating_average: float | None = None
+    rating_count: int = 0
+    # How many ratings have 5, 4, 3, 2 and 1 stars.
+    star_counts: dict[int, int] = {}
+    reviews: list[ReviewResponse] = []

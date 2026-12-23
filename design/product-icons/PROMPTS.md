@@ -1102,3 +1102,98 @@ bright saturated colors. Centered on a plain pure white background.
 No brush strokes, no painterly texture, no paper texture, no outlines,
 no text, no background scenery. Square 1:1.
 ```
+
+
+## Κατηγορίες
+
+Ένα εικονίδιο για κάθε κατηγορία, στα κουτιά της αρχικής και της αναζήτησης. Ίδιο στυλ με τα προϊόντα.
+
+### Φρούτα & καρποί → `kategoria_frouta_karpoi.png`
+
+```
+A single emoji-style icon of a small group of fruit: a red apple, an orange and a few green and black olives on a short olive twig, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Λαχανικά → `kategoria_lachanika.png`
+
+```
+A single emoji-style icon of a small group of vegetables: a red tomato, a green cucumber and a leafy lettuce, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Ξηροί καρποί → `kategoria_xiroi_karpoi.png`
+
+```
+A single emoji-style icon of a small pile of nuts in their shells: a walnut, two almonds and a hazelnut, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Όσπρια → `kategoria_ospria.png`
+
+```
+A single emoji-style icon of a small burlap sack overflowing with dried beans, chickpeas and lentils, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Δημητριακά → `kategoria_dimitriaka.png`
+
+```
+A single emoji-style icon of a bundle of golden wheat ears tied together, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Αρωματικά → `kategoria_aromatika.png`
+
+```
+A single emoji-style icon of a small bunch of fresh green herbs: oregano, thyme and rosemary sprigs tied with twine, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Βότανα → `kategoria_votana.png`
+
+```
+A single emoji-style icon of a small bunch of dried herbs for tea: chamomile flowers, a lavender sprig and mountain tea, tied with twine, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Μανιτάρια → `kategoria_manitaria.png`
+
+```
+A single emoji-style icon of two mushrooms, one brown and one white, side by side, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```
+
+### Σπόροι & άλλα → `kategoria_sporoi_alla.png`
+
+```
+A single emoji-style icon of a sunflower head next to a small pile of sesame and flax seeds, in the style of Apple iOS emoji:
+glossy, smooth 3D-rendered look, soft highlights, clean simple shapes,
+bright saturated colors. Centered on a plain pure white background.
+No brush strokes, no painterly texture, no paper texture, no outlines,
+no text, no background scenery. Square 1:1.
+```

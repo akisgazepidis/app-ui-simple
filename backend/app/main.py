@@ -19,7 +19,8 @@ from datetime import datetime, timezone
 
 from app.harvest_seasons import assign_lot, season_for
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
-from app.auth import create_access_token, get_current_user, hash_password, verify_password
+from app.auth import IS_PRODUCTION, create_access_token, get_current_user, hash_password, verify_password
+from app import ratelimit
 from app.db import Base, engine, get_db
 from app.models import (
     User,
@@ -38,6 +39,7 @@ from app.models import (
 from app.push import new_order_messages, notify_farmers_of_orders
 from app.account import router as account_router
 from app.verification import check_sales_cap, router as verification_router
+from app.reviews import router as reviews_router
 from app.autocomplete import auto_complete_at, run_auto_complete_forever
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -218,10 +220,18 @@ async def lifespan(_app: FastAPI):
     auto_complete.cancel()
 
 
-app = FastAPI(title="Farm-to-Business MVP API", lifespan=lifespan)
+app = FastAPI(
+    title="Farm-to-Business MVP API",
+    lifespan=lifespan,
+    # The interactive docs list every endpoint: only while developing.
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
+)
 app.include_router(courier_router)
 app.include_router(account_router)
 app.include_router(verification_router)
+app.include_router(reviews_router)
 
 
 @app.get("/health")
@@ -230,7 +240,11 @@ def health_check():
 
 
 @app.post("/auth/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, db: Session = Depends(get_db)):
+def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
+    ip_key = f"register-ip:{ratelimit.client_ip(request)}"
+    ratelimit.ensure_allowed(db, {ip_key: ratelimit.REGISTER_PER_IP})
+    ratelimit.record(db, ip_key)
+
     existing = db.query(User).filter(User.email == payload.email.lower()).first()
     if existing:
         raise HTTPException(
@@ -259,15 +273,27 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
 
 @app.post("/auth/login", response_model=TokenResponse)
 def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.email == form_data.username.lower()).first()
+    email = form_data.username.strip().lower()
+    email_key = f"login-email:{email}"
+    ip_key = f"login-ip:{ratelimit.client_ip(request)}"
+    ratelimit.ensure_allowed(
+        db, {email_key: ratelimit.LOGIN_PER_EMAIL, ip_key: ratelimit.LOGIN_PER_IP}
+    )
+
+    user = db.query(User).filter(User.email == email).first()
     if not user or not user.is_active or not verify_password(form_data.password, user.password_hash):
+        ratelimit.record(db, email_key, ip_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
+            detail="Λάθος email ή κωδικός.",
         )
+
+    ratelimit.clear(db, email_key)
+    db.commit()
 
     token = create_access_token({"sub": str(user.id), "role": user.role.value})
     return TokenResponse(access_token=token, user=UserResponse.model_validate(user))
@@ -285,6 +311,17 @@ def update_my_profile(
     db: Session = Depends(get_db),
 ):
     updates = payload.model_dump(exclude_unset=True)
+    if "full_name" in updates and not (updates["full_name"] or "").strip():
+        raise HTTPException(status_code=422, detail="Το ονοματεπώνυμο δεν μπορεί να είναι κενό.")
+    if "seller_type" in updates:
+        if updates["seller_type"] is None:
+            del updates["seller_type"]
+        elif updates["seller_type"] != current_user.seller_type and current_user.verification_status != "UNVERIFIED":
+            # The verification was made for one kind of seller.
+            raise HTTPException(
+                status_code=409,
+                detail="Ο τύπος πωλητή δεν αλλάζει μετά την επαλήθευση. Επικοινώνησε μαζί μας.",
+            )
     for field, value in updates.items():
         setattr(current_user, field, value)
 
@@ -935,6 +972,7 @@ def rate_order(
         farmer_id=farm.owner_id,
         buyer_id=current_user.id,
         stars=payload.stars,
+        comment=(payload.comment or "").strip() or None,
     )
     db.add(rating)
     try:
@@ -1162,6 +1200,7 @@ def get_farmer_profile(farmer_id: int, db: Session = Depends(get_db)):
             "rating_average": round(float(average), 2) if average is not None else None,
             "rating_count": count,
             "is_verified": farmer.is_verified,
+            "full_name": farmer.seller_name,
         }
     )
 
@@ -1172,6 +1211,7 @@ def search_catalog(
     region: str | None = None,
     min_altitude_m: int | None = None,
     max_altitude_m: int | None = None,
+    certification: str | None = None,
     db: Session = Depends(get_db),
 ):
     stmt = (
@@ -1188,6 +1228,7 @@ def search_catalog(
             | (Farm.name.ilike(pattern))
             | (Farm.region.ilike(pattern))
             | (User.full_name.ilike(pattern))
+            | (User.business_name.ilike(pattern))
         )
 
     if region and region.strip():
@@ -1199,12 +1240,16 @@ def search_catalog(
     if max_altitude_m is not None:
         stmt = stmt.where(Farm.altitude_m <= max_altitude_m)
 
+    if certification:
+        stmt = stmt.where(Product.certifications.any(certification))
+
     rows = db.execute(stmt).all()
     return [
         CatalogSearchItem(
             farmer_id=user.id,
             farmer_verified=user.is_verified,
-            farmer_name=user.full_name,
+            farmer_seller_type=user.seller_type,
+            farmer_name=user.seller_name,
             farmer_avatar_url=user.avatar_url,
             farmer_cover_url=user.cover_url,
             farm_id=farm.id,
@@ -1214,6 +1259,7 @@ def search_catalog(
             altitude_m=farm.altitude_m,
             product_id=product.id,
             product_name=product.name,
+            product_certifications=list(product.certifications or []),
         )
         for product, farm, user in rows
     ]
@@ -1265,6 +1311,8 @@ def update_farm_product(
         raise HTTPException(status_code=404, detail="Product not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    if "certifications" in updates and updates["certifications"] is None:
+        updates["certifications"] = []
     for field, value in updates.items():
         # Store empty strings as NULL so "clearing" a field works.
         if isinstance(value, str):

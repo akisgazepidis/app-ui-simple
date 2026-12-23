@@ -6,6 +6,11 @@ Becoming a farmer needs no checks. A farmer who verifies (ΑΦΜ checked in
 euros in total (product value of their orders that are not cancelled); past
 that, buyers cannot order from them until they verify.
 
+A cooperative (or producer organisation) verifies its own ΑΦΜ: it must be
+a legal entity whose legal form is a cooperative, a producer group or an
+agricultural partnership, with a farming, food-processing or produce-wholesale
+ΚΑΔ, and its registered name must match the επωνυμία it gives.
+
 When the registry's answer is not clear (no agricultural ΚΑΔ, another name,
 e.g. a company) the request waits for the platform to check it by hand:
 scripts/verification_admin.py.
@@ -30,6 +35,9 @@ from app.schemas import VerificationRequest, VerificationResponse
 router = APIRouter()
 
 UNVERIFIED_SALES_LIMIT = Decimal(os.getenv("UNVERIFIED_SALES_LIMIT", "2000"))
+# Legal forms that are farmers' collective bodies (ν. 4673/2020), as words
+# found in ΑΑΔΕ's «νομική μορφή».
+COOPERATIVE_FORMS = ("ΣΥΝΕΤΑΙΡ", "ΟΜΑΔΑ ΠΑΡΑΓΩΓΩΝ", "ΟΡΓΑΝΩΣΗ ΠΑΡΑΓΩΓΩΝ", "ΣΥΜΠΡΑΞ")
 VERIFIED = "VERIFIED"
 PENDING_REVIEW = "PENDING_REVIEW"
 UNVERIFIED = "UNVERIFIED"
@@ -46,12 +54,15 @@ def sales_total(db: Session, farmer_id: int) -> Decimal:
     return Decimal(total or 0)
 
 
+def _plain_upper(text: str) -> str:
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", text or "") if unicodedata.category(ch) != "Mn"
+    ).upper()
+
+
 def _words(name: str) -> set[str]:
     """Upper-case words without accents, so «Γιώργος» matches ΑΑΔΕ's «ΓΙΩΡΓΟΣ»."""
-    plain = "".join(
-        ch for ch in unicodedata.normalize("NFD", name) if unicodedata.category(ch) != "Mn"
-    )
-    return {word for word in plain.upper().split() if len(word) > 1}
+    return {word.strip(".,«»\"'") for word in _plain_upper(name).split() if len(word.strip(".,«»\"'")) > 1}
 
 
 def names_match(user_name: str, registry_name: str) -> bool:
@@ -65,6 +76,7 @@ def _response(db: Session, user: User) -> VerificationResponse:
     sold = sales_total(db, user.id)
     return VerificationResponse(
         status=user.verification_status,
+        seller_type=user.seller_type,
         verified_at=user.verified_at,
         vat_number=user.vat_number,
         registered_name=user.verification_name,
@@ -109,8 +121,16 @@ def verify_me(
             detail="Αυτός ο ΑΦΜ έχει ήδη δηλωθεί από άλλον λογαριασμό. Επικοινώνησε μαζί μας.",
         )
 
+    cooperative = current_user.is_cooperative
+    if cooperative:
+        if payload.business_name and payload.business_name.strip():
+            current_user.business_name = payload.business_name.strip()
+        if not (current_user.business_name or "").strip():
+            raise HTTPException(status_code=400, detail="Γράψε την επωνυμία του συνεταιρισμού όπως είναι στην ΑΑΔΕ.")
+    expected_name = current_user.business_name if cooperative else current_user.full_name
+
     try:
-        info = aade.lookup(afm, name_for_stand_in=current_user.full_name)
+        info = aade.lookup(afm, name_for_stand_in=expected_name, cooperative_stand_in=cooperative)
     except aade.AfmNotFound:
         raise HTTPException(status_code=400, detail="Ο ΑΦΜ δεν βρέθηκε στο μητρώο της ΑΑΔΕ.")
     except aade.AadeUnavailable:
@@ -129,10 +149,21 @@ def verify_me(
     )
 
     reasons = []
-    if not any(a.agricultural for a in info.activities):
-        reasons.append("δεν βρέθηκε αγροτικός ΚΑΔ")
-    if not names_match(current_user.full_name, info.name):
-        reasons.append("το όνομα στο μητρώο είναι διαφορετικό")
+    if cooperative:
+        legal_form = _plain_upper(info.legal_form)
+        if info.natural_person:
+            reasons.append("ο ΑΦΜ ανήκει σε φυσικό πρόσωπο, όχι σε συνεταιρισμό")
+        elif not any(form in legal_form for form in COOPERATIVE_FORMS):
+            reasons.append(f"η νομική μορφή είναι «{info.legal_form or 'άγνωστη'}»")
+        if not any(a.cooperative_trade for a in info.activities):
+            reasons.append("δεν βρέθηκε αγροτικός ή εμπορικός ΚΑΔ αγροτικών προϊόντων")
+        if not names_match(expected_name, info.name):
+            reasons.append("η επωνυμία στο μητρώο είναι διαφορετική")
+    else:
+        if not any(a.agricultural for a in info.activities):
+            reasons.append("δεν βρέθηκε αγροτικός ΚΑΔ")
+        if not names_match(current_user.full_name, info.name):
+            reasons.append("το όνομα στο μητρώο είναι διαφορετικό")
 
     if reasons:
         current_user.verification_status = PENDING_REVIEW
@@ -165,10 +196,11 @@ def check_sales_cap(db: Session, farm_owner_ids_and_amounts: dict[int, tuple[str
         left = UNVERIFIED_SALES_LIMIT - sales_total(db, farmer.id)
         if amount > left:
             left_text = f"{max(left, Decimal('0')):.2f}".replace(".", ",")
+            who = "Ο συνεταιρισμός" if farmer.is_cooperative else "Ο παραγωγός"
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    f"Ο παραγωγός «{farm_name}» μπορεί να δεχτεί ακόμα {left_text} € σε παραγγελίες, "
+                    f"{who} «{farm_name}» μπορεί να δεχτεί ακόμα {left_text} € σε παραγγελίες, "
                     "μέχρι να επαληθεύσει τον λογαριασμό του. Μείωσε την ποσότητα ή δοκίμασε αργότερα."
                 ),
             )

@@ -1,0 +1,27 @@
+# Files git should not keep, for the whole project.
+# The app (mobile/) has its own .gitignore for node_modules, .expo, builds...
+
+# Original product pictures from Gemini (large). The app uses the processed
+# PNGs in mobile/assets/products/; keep the originals in a backup instead.
+design/product-icons/*.jpeg
+design/product-icons/*.jpg
+
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log

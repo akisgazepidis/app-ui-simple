@@ -154,3 +154,20 @@
 | Σιτάκε | `sitake.png` |
 | Μανιτάρια βασιλικά | `manitaria_vasilika.png` |
 | Τρούφες | `troufes.png` |
+
+
+## Κατηγορίες
+
+Τα εικονίδια των κουτιών κατηγοριών. Οι επεξεργασμένες εικόνες μπαίνουν στο `mobile/assets/categories/`.
+
+| Κατηγορία | Όνομα αρχείου |
+|---|---|
+| Φρούτα & καρποί | `kategoria_frouta_karpoi.png` |
+| Λαχανικά | `kategoria_lachanika.png` |
+| Ξηροί καρποί | `kategoria_xiroi_karpoi.png` |
+| Όσπρια | `kategoria_ospria.png` |
+| Δημητριακά | `kategoria_dimitriaka.png` |
+| Αρωματικά | `kategoria_aromatika.png` |
+| Βότανα | `kategoria_votana.png` |
+| Μανιτάρια | `kategoria_manitaria.png` |
+| Σπόροι & άλλα | `kategoria_sporoi_alla.png` |

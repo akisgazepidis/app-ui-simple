@@ -36,6 +36,13 @@ class Activity:
         # Section 01: crop and animal production.
         return self.code.replace(".", "").startswith("01")
 
+    @property
+    def cooperative_trade(self) -> bool:
+        """What cooperatives register besides farming: food processing (10),
+        wholesale of farm produce and food (46.2, 46.3), storage (52.10)."""
+        code = self.code.replace(".", "")
+        return self.agricultural or code.startswith(("10", "462", "463", "5210"))
+
 
 @dataclass
 class AfmInfo:
@@ -44,6 +51,9 @@ class AfmInfo:
     active: bool
     address: str = ""
     activities: list[Activity] = field(default_factory=list)
+    # A person (ΦΠ) or a legal entity, and its legal form («ΣΥΝΕΤΑΙΡΙΣΜΟΣ», «ΑΕ», …).
+    natural_person: bool = True
+    legal_form: str = ""
 
 
 class AadeUnavailable(Exception):
@@ -62,9 +72,9 @@ def valid_afm(afm: str) -> bool:
     return total % 11 % 10 == int(afm[8])
 
 
-def lookup(afm: str, name_for_stand_in: str = "") -> AfmInfo:
+def lookup(afm: str, name_for_stand_in: str = "", cooperative_stand_in: bool = False) -> AfmInfo:
     if not os.getenv("AADE_USERNAME"):
-        return _stand_in(afm, name_for_stand_in)
+        return _stand_in(afm, name_for_stand_in, cooperative_stand_in)
     return _ask_aade(afm)
 
 
@@ -76,8 +86,21 @@ def _registry_style(name: str) -> str:
     return plain.upper()
 
 
-def _stand_in(afm: str, name: str) -> AfmInfo:
+def _stand_in(afm: str, name: str, cooperative: bool = False) -> AfmInfo:
     name = _registry_style(name)
+    if cooperative and not afm.startswith(("8", "9")):
+        # A cooperative: a legal entity that trades and packs its members' fruit.
+        return AfmInfo(
+            afm=afm,
+            name=name,
+            active=True,
+            natural_person=False,
+            legal_form="ΑΓΡΟΤΙΚΟΣ ΣΥΝΕΤΑΙΡΙΣΜΟΣ",
+            activities=[
+                Activity("46311000", "ΧΟΝΔΡΙΚΟ ΕΜΠΟΡΙΟ ΦΡΟΥΤΩΝ ΚΑΙ ΛΑΧΑΝΙΚΩΝ", True),
+                Activity("01241000", "ΚΑΛΛΙΕΡΓΕΙΑ ΜΗΛΟΕΙΔΩΝ ΚΑΙ ΠΥΡΗΝΟΚΑΡΠΩΝ", False),
+            ],
+        )
     if afm.startswith("9"):
         return AfmInfo(afm=afm, name=name, active=False)
     if afm.startswith("8"):
@@ -159,4 +182,7 @@ def _ask_aade(afm: str) -> AfmInfo:
         active=text(root, "deactivation_flag") == "1",
         address=address,
         activities=activities,
+        # i_ni_flag_descr: «ΦΠ» for a person, «ΜΗ ΦΠ» for a company or cooperative.
+        natural_person=text(root, "i_ni_flag_descr").upper().replace(" ", "") == "ΦΠ",
+        legal_form=text(root, "legal_status_descr"),
     )

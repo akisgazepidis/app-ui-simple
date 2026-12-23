@@ -13,12 +13,20 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from loguru import logger
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.auth import SECRET_KEY, create_access_token, get_current_user, hash_password, verify_password
+from app import ratelimit
+from app.auth import (
+    SECRET_KEY,
+    create_access_token,
+    get_current_user,
+    hash_password,
+    revoke_tokens,
+    verify_password,
+)
 from app.db import get_db
 from app.mailer import send_email
 from app.models import (
@@ -62,27 +70,54 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-@router.post("/profile/me/password", status_code=status.HTTP_204_NO_CONTENT)
+def _check_own_password(db: Session, user: User, password: str, wrong_message: str) -> None:
+    """The current password, asked again before a sensitive change. A stolen
+    token alone cannot be used to guess it: a few wrong tries and it waits."""
+    key = f"password-check:{user.id}"
+    ratelimit.ensure_allowed(db, {key: ratelimit.PASSWORD_CHECK_PER_USER})
+    if not verify_password(password, user.password_hash):
+        ratelimit.record(db, key)
+        raise HTTPException(status_code=400, detail=wrong_message)
+    ratelimit.clear(db, key)
+
+
+def _signed_in(user: User) -> TokenResponse:
+    token = create_access_token({"sub": str(user.id), "role": user.role.value})
+    return TokenResponse(access_token=token, user=UserResponse.model_validate(user))
+
+
+@router.post("/profile/me/password", response_model=TokenResponse)
 def change_password(
     payload: PasswordChange,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_password(payload.current_password, current_user.password_hash):
-        raise HTTPException(status_code=400, detail="Ο τρέχων κωδικός δεν είναι σωστός.")
+    """Signs out every other device; this one gets a fresh token."""
+    _check_own_password(db, current_user, payload.current_password, "Ο τρέχων κωδικός δεν είναι σωστός.")
     current_user.password_hash = hash_password(payload.new_password)
+    revoke_tokens(current_user)
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    db.refresh(current_user)
+    return _signed_in(current_user)
 
 
 @router.post("/auth/password-reset/request", status_code=status.HTTP_204_NO_CONTENT)
 def request_password_reset(
     payload: PasswordResetRequest,
+    request: Request,
     background: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """Emails a 6-digit code. Answers the same whether or not the email has an
     account, so the form cannot be used to find out who is registered."""
+    # Each code allows a few guesses: limiting new codes limits guesses overall.
+    email_key = f"reset-email:{payload.email.lower()}"
+    ip_key = f"reset-ip:{ratelimit.client_ip(request)}"
+    ratelimit.ensure_allowed(
+        db, {email_key: ratelimit.LOGIN_PER_EMAIL, ip_key: ratelimit.RESET_REQUEST_PER_IP}
+    )
+    ratelimit.record(db, email_key, ip_key)
+
     user = db.scalar(
         select(User).where(User.email == payload.email.lower(), User.is_active.is_(True))
     )
@@ -159,11 +194,12 @@ def confirm_password_reset(payload: PasswordResetConfirm, db: Session = Depends(
 
     reset.used_at = _now()
     user.password_hash = hash_password(payload.new_password)
+    # Whoever may have had the old password is signed out.
+    revoke_tokens(user)
+    ratelimit.clear(db, f"login-email:{user.email}")
     db.commit()
     db.refresh(user)
-
-    token = create_access_token({"sub": str(user.id), "role": user.role.value})
-    return TokenResponse(access_token=token, user=UserResponse.model_validate(user))
+    return _signed_in(user)
 
 
 def _remove_photos(user_id: int) -> None:
@@ -185,8 +221,7 @@ def delete_account(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_password(payload.password, current_user.password_hash):
-        raise HTTPException(status_code=400, detail="Ο κωδικός δεν είναι σωστός.")
+    _check_own_password(db, current_user, payload.password, "Ο κωδικός δεν είναι σωστός.")
 
     open_purchases = db.scalar(
         select(Order.id)
@@ -227,6 +262,7 @@ def delete_account(
         setattr(current_user, field, None)
     current_user.farmer_enabled = False
     current_user.is_active = False
+    revoke_tokens(current_user)
     db.commit()
 
     if had_photos:

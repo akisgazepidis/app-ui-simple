@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     func,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -93,6 +94,8 @@ class User(Base):
         Boolean, default=False, nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Tokens issued before this time no longer work (set when the password changes).
+    tokens_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -116,10 +119,26 @@ class User(Base):
     verification_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     verification_kads: Mapped[str | None] = mapped_column(Text, nullable=True)
     verification_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Who sells: FARMER (a person) or COOPERATIVE (a cooperative or producer
+    # organisation, a legal entity selling its members' produce).
+    seller_type: Mapped[str] = mapped_column(
+        String(20), default="FARMER", server_default="FARMER", nullable=False
+    )
 
     @property
     def is_verified(self) -> bool:
         return self.verification_status == "VERIFIED"
+
+    @property
+    def is_cooperative(self) -> bool:
+        return self.seller_type == "COOPERATIVE"
+
+    @property
+    def seller_name(self) -> str:
+        """The name buyers see: a cooperative's επωνυμία, else the person's name."""
+        if self.is_cooperative and self.business_name:
+            return self.business_name
+        return self.full_name
 
 
 class Farm(Base):
@@ -131,6 +150,8 @@ class Farm(Base):
     region: Mapped[str] = mapped_column(String(100), nullable=False)
     municipality: Mapped[str | None] = mapped_column(String(100), nullable=True)
     altitude_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Size in στρέμματα (1 στρέμμα = 1.000 m²), the unit farmers and ΟΣΔΕ use.
+    area_stremmata: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True)
     certifications: Mapped[str | None] = mapped_column(Text, nullable=True)
     hub_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -148,6 +169,10 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     variety: Mapped[str | None] = mapped_column(String(100), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Codes from schemas.CERTIFICATIONS, declared by the seller (not checked yet).
+    certifications: Mapped[list[str]] = mapped_column(
+        ARRAY(String(20)), nullable=False, default=list, server_default="{}"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     farm: Mapped["Farm"] = relationship(back_populates="products")
@@ -194,6 +219,14 @@ class HarvestBatch(Base):
     @property
     def farmer_verified(self) -> bool:
         return bool(self.farm and self.farm.owner and self.farm.owner.is_verified)
+
+    @property
+    def farmer_seller_type(self) -> str:
+        return self.farm.owner.seller_type if self.farm and self.farm.owner else "FARMER"
+
+    @property
+    def product_certifications(self) -> list[str]:
+        return list(self.product.certifications or []) if self.product else []
 
 
 class Bid(Base):
@@ -268,6 +301,11 @@ class FarmerRating(Base):
     farmer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
     buyer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     stars: Mapped[int] = mapped_column(Integer, nullable=False)
+    # An optional short comment with the stars; like them, it is final.
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The farmer may answer once; the answer is final too.
+    reply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -334,4 +372,17 @@ class PasswordReset(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AuthFailure(Base):
+    """One failed or limited attempt (sign-in, sign-up, reset request), kept
+    for a day so repeated tries from the same email or address can be slowed."""
+
+    __tablename__ = "auth_failures"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(320), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True, nullable=False
     )
