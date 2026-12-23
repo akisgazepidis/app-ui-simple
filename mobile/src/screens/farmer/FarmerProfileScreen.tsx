@@ -19,7 +19,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { qualityLabel } from "../../utils/batchLabels";
+import { batchQualityText, qualityLabel } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -172,7 +172,7 @@ export default function FarmerProfileScreen({
     }
     Alert.alert(product.name, t("chooseLot"), [
       ...lots.map((lot) => ({
-        text: `${lot.quality_grade ? `${t("quality")} ${qualityLabel(lot.quality_grade)}` : t("batch")} · ${Number(
+        text: `${lot.quality_grade ? `${t("quality")} ${batchQualityText(lot, t)}` : t("batch")} · ${Number(
           lot.remaining_quantity_kg
         )} kg · ${Number(lot.starting_price_per_kg).toFixed(2)} €/kg`,
         onPress: () => onSelectBatch(lot.id),

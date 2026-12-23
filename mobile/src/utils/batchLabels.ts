@@ -20,6 +20,22 @@ export function qualityLabel(value: string | null | undefined): string {
   return value ? value.replace(/^GRADE_/, "") : "";
 }
 
+/** The quality of a batch: its EU class and size when it has them ("Κατηγορία Ι · 70 mm"), otherwise the letter. */
+export function batchQualityText(
+  batch: { quality_grade?: string | null; quality_class?: string | null; size_label?: string | null },
+  t: (key: TranslationKey) => string
+): string {
+  const klass =
+    batch.quality_class === "EXTRA"
+      ? t("qualityClassExtra")
+      : batch.quality_class === "CLASS_I"
+        ? t("qualityClassI")
+        : batch.quality_class === "CLASS_II"
+          ? t("qualityClassII")
+          : qualityLabel(batch.quality_grade);
+  return batch.size_label && batch.quality_class ? `${klass} · ${batch.size_label}` : klass;
+}
+
 const PACKAGING_KEYS: Record<PackagingType, TranslationKey> = {
   CARTON: "packagingCarton",
   CRATE: "packagingCrate",
