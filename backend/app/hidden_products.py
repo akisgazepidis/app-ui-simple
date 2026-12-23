@@ -9,6 +9,8 @@ HIDDEN_CATEGORIES = ['Σπόροι & άλλα', 'Μανιτάρια', 'Βότα�
 
 HIDDEN_PRODUCTS = frozenset(
     [
+        # Hidden inside a visible category: rice (later only as unprocessed paddy)
+        "Ρύζι",
         # Σπόροι & άλλα
         "Ηλίανθος",
         "Σόγια",

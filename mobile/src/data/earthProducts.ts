@@ -137,9 +137,15 @@ export const EARTH_PRODUCTS = EARTH_CATEGORIES.flatMap(
   (category) => CATEGORY_PRODUCTS[category]
 );
 
+/** Single products hidden inside a visible category (rice: later only as unprocessed paddy). */
+export const HIDDEN_EARTH_PRODUCTS: readonly string[] = ["Ρύζι"];
+
 /** The products of the visible categories: what pick lists offer. */
 export const VISIBLE_EARTH_PRODUCTS = VISIBLE_EARTH_CATEGORIES.flatMap(
-  (category) => CATEGORY_PRODUCTS[category]
+  (category) =>
+    CATEGORY_PRODUCTS[category].filter(
+      (name) => !HIDDEN_EARTH_PRODUCTS.includes(name)
+    )
 );
 
 export type EarthProduct = (typeof EARTH_PRODUCTS)[number];
@@ -147,7 +153,9 @@ export type EarthProduct = (typeof EARTH_PRODUCTS)[number];
 export function getProductsByCategory(
   category: EarthCategory
 ): readonly string[] {
-  return CATEGORY_PRODUCTS[category];
+  return CATEGORY_PRODUCTS[category].filter(
+    (name) => !HIDDEN_EARTH_PRODUCTS.includes(name)
+  );
 }
 
 export function getCategoryForProduct(
