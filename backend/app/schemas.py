@@ -125,6 +125,9 @@ class FarmCreate(BaseModel):
     area_stremmata: float | None = Field(default=None, gt=0, le=1_000_000)
     certifications: str | None = Field(default=None, max_length=1000)
     hub_name: str | None = Field(default=None, max_length=255)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    grower_name: str | None = Field(default=None, max_length=255)
 
 
 class FarmResponse(BaseModel):
@@ -137,6 +140,10 @@ class FarmResponse(BaseModel):
     area_stremmata: float | None = None
     certifications: str | None
     hub_name: str | None
+    latitude: float | None = None
+    longitude: float | None = None
+    hub_id: int | None = None
+    grower_name: str | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -278,6 +285,9 @@ class FarmUpdate(BaseModel):
     area_stremmata: float | None = Field(default=None, gt=0, le=1_000_000)
     certifications: str | None = Field(default=None, max_length=1000)
     hub_name: str | None = Field(default=None, max_length=255)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    grower_name: str | None = Field(default=None, max_length=255)
 
 # --- Direct purchases (replace the offer/bid flow) ---------------------------
 

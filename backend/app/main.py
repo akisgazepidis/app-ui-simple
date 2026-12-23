@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime, timezone
 
 from app.harvest_seasons import assign_lot, season_for
+from app.geo import nearest_hub_within_radius
 from app.hidden_products import is_hidden_product
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
 from app.auth import IS_PRODUCTION, create_access_token, get_current_user, hash_password, verify_password
@@ -569,6 +570,15 @@ def _refuse_hidden_product(name: str) -> None:
         raise HTTPException(status_code=400, detail="This product is not available yet")
 
 
+def _assign_hub(db: Session, farm: Farm) -> None:
+    """With a location, link the farm to the nearest hub within the radius (None if too far)."""
+    if farm.latitude is None or farm.longitude is None:
+        farm.hub_id = None
+        return
+    hub = nearest_hub_within_radius(db, farm.latitude, farm.longitude)
+    farm.hub_id = hub.id if hub else None
+
+
 @app.post("/farms", response_model=FarmResponse, status_code=status.HTTP_201_CREATED)
 def create_farm(
     payload: FarmCreate,
@@ -576,6 +586,7 @@ def create_farm(
     current_user: User = Depends(get_current_user),
 ):
     farm = Farm(owner_id=current_user.id, **payload.model_dump())
+    _assign_hub(db, farm)
     db.add(farm)
 
     # Η επιτυχής δημιουργία της πρώτης φάρμας ενεργοποιεί τις farmer δυνατότητες.
@@ -601,6 +612,8 @@ def create_batch(
     if payload.min_order_kg > payload.total_quantity_kg:
         raise HTTPException(status_code=400, detail="min_order_kg cannot exceed total_quantity_kg")
     _refuse_hidden_product(payload.product_name)
+    if farm.latitude is not None and farm.hub_id is None:
+        raise HTTPException(status_code=400, detail="Farm is outside the collection centre radius")
 
     batch = HarvestBatch(
         **payload.model_dump(),
@@ -1383,6 +1396,8 @@ def update_farm(
 
     for field, value in updates.items():
         setattr(farm, field, value)
+    if "latitude" in updates or "longitude" in updates:
+        _assign_hub(db, farm)
 
     db.commit()
     db.refresh(farm)
