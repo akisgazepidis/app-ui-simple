@@ -249,6 +249,9 @@ class HarvestBatch(Base):
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
     variety: Mapped[str | None] = mapped_column(String(100), nullable=True)
     quality_grade: Mapped[QualityGrade] = mapped_column(Enum(QualityGrade), default=QualityGrade.GRADE_A)
+    # EU class (EXTRA, CLASS_I, CLASS_II) for products with an EU standard; size as the standard states it.
+    quality_class: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    size_label: Mapped[str | None] = mapped_column(String(50), nullable=True)
     packaging_type: Mapped[PackagingType] = mapped_column(Enum(PackagingType), nullable=False)
     total_quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     remaining_quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)

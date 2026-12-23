@@ -193,8 +193,11 @@ class BatchCreate(BaseModel):
     product_id: int | None = None
     product_name: str = Field(min_length=1, max_length=255)
     variety: str | None = Field(default=None, max_length=100)
-    # The farmer must pick the grade (A, B or C) for every new harvest.
-    quality_grade: QualityGrade
+    # Products with an EU standard use quality_class (EXTRA, CLASS_I, CLASS_II) and the old grade follows
+    # from it; every other product still needs the old A/B/C grade.
+    quality_grade: QualityGrade | None = None
+    quality_class: str | None = Field(default=None, max_length=20)
+    size_label: str | None = Field(default=None, max_length=50)
     packaging_type: PackagingType
     total_quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     min_order_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
@@ -219,6 +222,8 @@ class BatchResponse(BaseModel):
     product_name: str
     variety: str | None
     quality_grade: QualityGrade
+    quality_class: str | None = None
+    size_label: str | None = None
     packaging_type: PackagingType
     total_quantity_kg: Decimal
     remaining_quantity_kg: Decimal

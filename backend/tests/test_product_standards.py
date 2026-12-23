@@ -1,0 +1,61 @@
+from app.product_standards import STANDARDS, standard_for
+
+
+def _batch(api, farmer, farm_id, product, **extra):
+    body = {
+        "farm_id": farm_id, "product_name": product, "packaging_type": "CRATE",
+        "total_quantity_kg": "100", "min_order_kg": "30", "starting_price_per_kg": "1",
+        "harvest_date": "2026-12-23", **extra,
+    }
+    return api.c.post("/batches", headers=api.h(farmer), json=body)
+
+
+def _farm(api):
+    farmer = api.user("farmer")
+    r = api.c.post("/farms", headers=api.h(farmer), json={"name": "F", "region": "Αιτωλοακαρνανία"})
+    return farmer, r.json()["id"]
+
+
+def test_standard_product_takes_a_class_and_keeps_the_old_grade_in_step(api):
+    farmer, farm = _farm(api)
+    r = _batch(api, farmer, farm, "Ακτινίδια", quality_class="EXTRA", size_label="95 g")
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["quality_class"] == "EXTRA" and body["quality_grade"] == "GRADE_A"
+    assert body["size_label"] == "95 g"
+
+
+def test_old_app_version_sending_only_a_grade_still_works(api):
+    farmer, farm = _farm(api)
+    r = _batch(api, farmer, farm, "Μήλα", quality_grade="GRADE_B")
+    assert r.status_code == 201, r.text
+    assert r.json()["quality_class"] == "CLASS_I"
+
+
+def test_standard_product_without_any_quality_is_refused_and_bad_class_too(api):
+    farmer, farm = _farm(api)
+    assert _batch(api, farmer, farm, "Μήλα").status_code == 422
+    assert _batch(api, farmer, farm, "Μήλα", quality_class="CLASS_X").status_code == 422
+
+
+def test_product_without_a_standard_keeps_the_old_grade_and_needs_it(api):
+    farmer, farm = _farm(api)
+    assert _batch(api, farmer, farm, "Πατάτες").status_code == 422
+    r = _batch(api, farmer, farm, "Πατάτες", quality_grade="GRADE_C")
+    assert r.status_code == 201 and r.json()["quality_class"] is None
+
+
+def test_size_is_refused_where_the_rule_is_not_verified_yet(api):
+    farmer, farm = _farm(api)
+    r = _batch(api, farmer, farm, "Αχλάδια", quality_class="CLASS_I", size_label="60 mm")
+    assert r.status_code == 422
+
+
+def test_standards_endpoint_and_sources(api):
+    r = api.c.get("/product-standards")
+    assert r.status_code == 200
+    names = {p["product"] for p in r.json()}
+    assert {"Μήλα", "Ντομάτες", "Ακτινίδια", "Πορτοκάλια"} <= names
+    for name, spec in STANDARDS.items():
+        assert spec["source"].startswith("https://") and spec["check"] in ("primary", "listed")
+    assert standard_for(" μήλα ")["check"] == "primary"

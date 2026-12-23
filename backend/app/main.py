@@ -21,6 +21,7 @@ from app.harvest_seasons import assign_lot, season_for
 from app.shipping import get_area, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
 from app.hidden_products import is_hidden_product
+from app.product_standards import CLASSES, LEGACY_GRADE, STANDARDS, standard_for
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
 from app.auth import IS_PRODUCTION, create_access_token, get_current_user, hash_password, verify_password
 from app import ratelimit
@@ -566,6 +567,36 @@ def get_farmer_cover(
     )
 
 
+def _resolve_quality(payload) -> dict:
+    """Quality fields of a new harvest. With an EU standard: a class is required and the old grade follows.
+    Without one: the old A/B/C grade, as before, and no class or size."""
+    standard = standard_for(payload.product_name)
+    if standard is None:
+        if payload.quality_grade is None:
+            raise HTTPException(status_code=422, detail="quality_grade is required")
+        return {"quality_class": None, "size_label": None}
+    quality_class = payload.quality_class
+    if quality_class is None and payload.quality_grade is not None:
+        # An older app version sends only the A/B/C grade: A, B, C become Extra, I, II.
+        quality_class = {v: k for k, v in LEGACY_GRADE.items()}[payload.quality_grade.value]
+        payload = payload.model_copy(update={"quality_class": quality_class})
+    if payload.quality_class not in CLASSES:
+        raise HTTPException(status_code=422, detail=f"quality_class must be one of {', '.join(CLASSES)}")
+    if payload.size_label and standard["size_kind"] is None:
+        raise HTTPException(status_code=422, detail="No size is asked for this product yet")
+    return {
+        "quality_class": payload.quality_class,
+        "size_label": payload.size_label or None,
+        "quality_grade": LEGACY_GRADE[payload.quality_class],
+    }
+
+
+@app.get("/product-standards")
+def list_product_standards():
+    """Products that follow an EU marketing standard, with their classes and size rule."""
+    return [standard_for(name) for name in STANDARDS]
+
+
 def _refuse_hidden_product(name: str) -> None:
     """Products of the categories hidden in phase 1 cannot be added (even by old app versions)."""
     if is_hidden_product(name):
@@ -617,8 +648,9 @@ def create_batch(
     if farm.latitude is not None and farm.hub_id is None:
         raise HTTPException(status_code=400, detail="Farm is outside the collection centre radius")
 
+    quality = _resolve_quality(payload)
     batch = HarvestBatch(
-        **payload.model_dump(),
+        **{**payload.model_dump(), **quality},
         remaining_quantity_kg=payload.total_quantity_kg,
         status=BatchStatus.OPEN,
     )
