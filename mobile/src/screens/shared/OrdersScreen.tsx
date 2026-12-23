@@ -71,10 +71,11 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
     ]);
   };
 
-  const handleReportProblem = async (order: BuyerOrder, reason: string) => {
+  const handleReportProblem = async (order: BuyerOrder, reason: string, photoUri: string) => {
     if (!order.tracking_token) return;
     try {
       await api.reportProblem(order.tracking_token, reason);
+      await api.uploadDisputePhoto(order.tracking_token, photoUri);
       setProblemOrder(null);
       Alert.alert(t("reportProblem"), t("reportProblemSent"));
       void loadOrders(true);

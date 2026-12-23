@@ -15,7 +15,7 @@ from loguru import logger
 from sqlalchemy.orm import Session, selectinload
 from decimal import Decimal, ROUND_HALF_UP
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app.harvest_seasons import assign_lot, season_for
 from app.shipping import get_area, tiered_freight
@@ -1286,6 +1286,12 @@ def dispute_shipment(
         if order.status == OrderStatus.DISPUTED or shipment.dispute_reason:
             raise HTTPException(status_code=400, detail="Έχεις ήδη αναφέρει πρόβλημα για αυτή την παραγγελία.")
 
+        # Decided in phase 1: the problem must be reported within 24 hours of delivery (setting; 0 = no limit).
+        window = get_float_setting(db, "problem_window_hours", 0)
+        delivered = shipment.delivered_at or shipment.delivery_scanned_at
+        if window > 0 and delivered and datetime.now(timezone.utc) > delivered + timedelta(hours=window):
+            raise HTTPException(status_code=400, detail=f"Το πρόβλημα δηλώνεται μέσα σε {int(window)} ώρες από την παράδοση.")
+
         shipment.dispute_reason = payload.dispute_reason.strip()
         order.status = OrderStatus.DISPUTED
         db.commit()
@@ -1298,6 +1304,67 @@ def dispute_shipment(
 
     db.refresh(shipment)
     return shipment
+
+PROBLEM_PHOTO_BUCKET = os.getenv("SEAWEEDFS_PROBLEM_BUCKET", "problem-photos")
+
+
+@app.post("/shipments/{tracking_token}/dispute-photo", response_model=ShipmentResponse)
+def upload_dispute_photo(
+    tracking_token: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The buyer's photo of the problem, sent after the report."""
+    shipment = db.execute(select(Shipment).where(Shipment.tracking_token == tracking_token).with_for_update()).scalar_one_or_none()
+    if not shipment:
+        raise HTTPException(404, "Shipment not found")
+    order = db.get(Order, shipment.order_id)
+    if not order or order.buyer_id != current_user.id:
+        raise HTTPException(404, "Shipment not found")
+    if not shipment.dispute_reason:
+        raise HTTPException(400, "Report the problem first")
+    if file.content_type not in ALLOWED_AVATAR_CONTENT_TYPES:
+        raise HTTPException(415, "Upload a JPEG, PNG, or WebP image")
+    data = file.file.read(MAX_COVER_UPLOAD_BYTES + 1)
+    if len(data) > MAX_COVER_UPLOAD_BYTES:
+        raise HTTPException(413, "The photo must be 10 MB or smaller")
+    jpeg = _normalize_cover(data)
+    key = f"problems/{shipment.id}/{uuid.uuid4().hex}.jpg"
+    s3 = _get_avatar_s3_client()
+    try:
+        try:
+            s3.head_bucket(Bucket=PROBLEM_PHOTO_BUCKET)
+        except ClientError:
+            s3.create_bucket(Bucket=PROBLEM_PHOTO_BUCKET)
+        s3.put_object(Bucket=PROBLEM_PHOTO_BUCKET, Key=key, Body=jpeg, ContentType="image/jpeg")
+    except ClientError as err:
+        logger.exception("Could not store the problem photo")
+        raise HTTPException(502, "Could not store the photo") from err
+    shipment.dispute_photo_key = key
+    db.commit()
+    db.refresh(shipment)
+    return shipment
+
+
+@app.get("/shipments/{tracking_token}/dispute-photo")
+def get_dispute_photo(
+    tracking_token: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    shipment = db.execute(select(Shipment).where(Shipment.tracking_token == tracking_token)).scalar_one_or_none()
+    order = db.get(Order, shipment.order_id) if shipment else None
+    if not shipment or not order or not shipment.dispute_photo_key:
+        raise HTTPException(404, "Photo not found")
+    _authorize_shipment_access(db, order, current_user)
+    s3 = _get_avatar_s3_client()
+    try:
+        obj = s3.get_object(Bucket=PROBLEM_PHOTO_BUCKET, Key=shipment.dispute_photo_key)
+    except ClientError as err:
+        raise HTTPException(404, "Photo not found") from err
+    return Response(content=obj["Body"].read(), media_type="image/jpeg")
+
 
 @app.post("/farms/{farm_id}/products", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
 def create_farm_product(

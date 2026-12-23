@@ -274,6 +274,7 @@ class ShipmentResponse(BaseModel):
     delivery_photo_url: str | None = None
     delivery_scanned_at: datetime | None = None
     dispute_reason: str | None = None
+    has_dispute_photo: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

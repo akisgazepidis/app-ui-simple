@@ -366,6 +366,22 @@ export const api = {
     return (await res.json()) as { cover_url: string };
   },
 
+  /** The buyer's photo of a reported problem (sent after the report). */
+  async uploadDisputePhoto(trackingToken: string, uri: string) {
+    const token = await getToken();
+    const formData = new FormData();
+    formData.append("file", new ExpoFile(uri));
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${API_BASE_URL}/shipments/${encodeURIComponent(trackingToken)}/dispute-photo`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    if (!res.ok) throw new Error((await res.text()) || `Photo upload failed (${res.status})`);
+    return res.json();
+  },
+
   updateMe(payload: Record<string, any>) {
     return request<any>("/profile/me", {
       method: "PATCH",

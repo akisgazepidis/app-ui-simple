@@ -407,12 +407,18 @@ class Shipment(Base):
     delivery_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dispute_photo_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The courier handed it over but the buyer did not scan: the order then
     # completes by itself a few days later, unless the buyer reports a problem.
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     order: Mapped["Order"] = relationship(back_populates="shipment")
+
+    @property
+    def has_dispute_photo(self) -> bool:
+        return self.dispute_photo_key is not None
+
 
 class PushToken(Base):
     """An Expo push token of one of the user's phones (a user can have several)."""

@@ -1,5 +1,6 @@
+import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "./FixedText";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { BuyerOrder } from "../types";
@@ -13,23 +14,36 @@ export default function ReportProblemModal({
 }: {
   order: BuyerOrder | null;
   onClose: () => void;
-  onSubmit: (order: BuyerOrder, reason: string) => Promise<void>;
+  onSubmit: (order: BuyerOrder, reason: string, photoUri: string) => Promise<void>;
 }) {
   const { t } = useLanguage();
   const [reason, setReason] = useState("");
   const [sending, setSending] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+
+  const pickPhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(t("error"), t("photoLibraryPermissionRequired"));
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
+  };
 
   const close = () => {
     setReason("");
+    setPhotoUri(null);
     onClose();
   };
 
   const send = async () => {
-    if (!order || !reason.trim()) return;
+    if (!order || !reason.trim() || !photoUri) return;
     setSending(true);
     try {
-      await onSubmit(order, reason.trim());
+      await onSubmit(order, reason.trim(), photoUri);
       setReason("");
+      setPhotoUri(null);
     } finally {
       setSending(false);
     }
@@ -55,14 +69,18 @@ export default function ReportProblemModal({
             multiline
             maxLength={2000}
           />
+          <Pressable style={styles.photoBtn} onPress={() => void pickPhoto()} disabled={sending}>
+            <Text style={styles.secondaryText}>{t(photoUri ? "problemPhotoChange" : "problemPhotoAdd")}</Text>
+          </Pressable>
+          {photoUri ? <Image source={{ uri: photoUri }} style={styles.photo} /> : null}
           <View style={styles.actions}>
             <Pressable style={styles.secondary} onPress={close} disabled={sending}>
               <Text style={styles.secondaryText}>{t("cancel")}</Text>
             </Pressable>
             <Pressable
-              style={[styles.primary, (!reason.trim() || sending) && styles.disabled]}
+              style={[styles.primary, (!reason.trim() || !photoUri || sending) && styles.disabled]}
               onPress={() => void send()}
-              disabled={!reason.trim() || sending}
+              disabled={!reason.trim() || !photoUri || sending}
             >
               {sending ? (
                 <ActivityIndicator color="#fff" />
@@ -114,6 +132,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: uiTheme.colors.text,
     backgroundColor: uiTheme.colors.surface,
+  },
+  photoBtn: {
+    alignSelf: "flex-start",
+    paddingVertical: 8,
+  },
+  photo: {
+    width: "100%",
+    height: 140,
+    borderRadius: uiTheme.radius.control,
   },
   actions: {
     flexDirection: "row",
