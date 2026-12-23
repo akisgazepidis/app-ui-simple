@@ -16,7 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import FruitTreeIcon from "../../components/FruitTreeIcon";
 import { api } from "../../api/client";
 import {
-  EARTH_CATEGORIES,
+  VISIBLE_EARTH_CATEGORIES,
   EarthCategory,
   CATEGORY_TRANSLATION_KEYS,
   categoryTileLabel,
@@ -389,7 +389,7 @@ export default function BuyerCatalogScreen({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.pillsRow}
         >
-          {EARTH_CATEGORIES.map((category) => {
+          {VISIBLE_EARTH_CATEGORIES.map((category) => {
             const active = selectedCategory === category;
 
             return (

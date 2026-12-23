@@ -1,4 +1,8 @@
-import { EARTH_CATEGORIES, EarthCategory } from "./earthProductCategories";
+import {
+  EARTH_CATEGORIES,
+  EarthCategory,
+  VISIBLE_EARTH_CATEGORIES,
+} from "./earthProductCategories";
 
 export const CATEGORY_PRODUCTS = {
   "Φρούτα & καρποί": [
@@ -130,6 +134,11 @@ export const CATEGORY_PRODUCTS = {
 } as const satisfies Record<EarthCategory, readonly string[]>;
 
 export const EARTH_PRODUCTS = EARTH_CATEGORIES.flatMap(
+  (category) => CATEGORY_PRODUCTS[category]
+);
+
+/** The products of the visible categories: what pick lists offer. */
+export const VISIBLE_EARTH_PRODUCTS = VISIBLE_EARTH_CATEGORIES.flatMap(
   (category) => CATEGORY_PRODUCTS[category]
 );
 

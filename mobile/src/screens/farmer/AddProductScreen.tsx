@@ -10,12 +10,12 @@ import { Text, TextInput } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "../../api/client";
 import {
-  EARTH_CATEGORIES,
+  VISIBLE_EARTH_CATEGORIES,
   type EarthCategory,
   CATEGORY_TRANSLATION_KEYS,
 } from "../../data/earthProductCategories";
 import {
-  EARTH_PRODUCTS,
+  VISIBLE_EARTH_PRODUCTS,
   getCategoryForProduct,
   getProductsByCategory,
 } from "../../data/earthProducts";
@@ -61,7 +61,7 @@ export default function AddProductScreen({
 
   const availableProducts = useMemo(
     () =>
-      selectedCategory ? getProductsByCategory(selectedCategory) : EARTH_PRODUCTS,
+      selectedCategory ? getProductsByCategory(selectedCategory) : VISIBLE_EARTH_PRODUCTS,
     [selectedCategory]
   );
   const filteredProducts = useMemo(
@@ -195,7 +195,7 @@ export default function AddProductScreen({
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
           >
-            {EARTH_CATEGORIES.map((category) => {
+            {VISIBLE_EARTH_CATEGORIES.map((category) => {
               const active = selectedCategory === category;
 
               return (

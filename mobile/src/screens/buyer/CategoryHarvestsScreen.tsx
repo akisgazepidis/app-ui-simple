@@ -15,7 +15,7 @@ import { Text } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
 import { HeaderBackButton } from "@react-navigation/elements";
 import { api } from "../../api/client";
-import { EARTH_CATEGORIES, type EarthCategory, CATEGORY_TRANSLATION_KEYS, categoryTileLabel } from "../../data/earthProductCategories";
+import { VISIBLE_EARTH_CATEGORIES, type EarthCategory, CATEGORY_TRANSLATION_KEYS, categoryTileLabel } from "../../data/earthProductCategories";
 import {
   getCategoryForProduct,
   getProductsByCategory,
@@ -328,7 +328,7 @@ export default function CategoryHarvestsScreen({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.horizontalRow}
         >
-          {EARTH_CATEGORIES.map((item) => {
+          {VISIBLE_EARTH_CATEGORIES.map((item) => {
             const active = item === category;
 
             return (

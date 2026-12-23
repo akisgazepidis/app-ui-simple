@@ -11,12 +11,12 @@ import { Text, TextInput } from "../../components/FixedText";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import {
-  EARTH_CATEGORIES,
+  VISIBLE_EARTH_CATEGORIES,
   type EarthCategory,
   CATEGORY_TRANSLATION_KEYS,
 } from "../../data/earthProductCategories";
 import {
-  EARTH_PRODUCTS,
+  VISIBLE_EARTH_PRODUCTS,
   getCategoryForProduct,
   getProductsByCategory,
 } from "../../data/earthProducts";
@@ -79,7 +79,7 @@ export default function FarmerOnboardingScreen({
   const [productQuery, setProductQuery] = useState("");
 
   const productOptions = useMemo(() => {
-    const source = category ? getProductsByCategory(category) : EARTH_PRODUCTS;
+    const source = category ? getProductsByCategory(category) : VISIBLE_EARTH_PRODUCTS;
     return source.filter((item) => matchesSearch(productQuery, [item]));
   }, [category, productQuery]);
 
@@ -412,7 +412,7 @@ export default function FarmerOnboardingScreen({
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
           >
-            {EARTH_CATEGORIES.map((item) => (
+            {VISIBLE_EARTH_CATEGORIES.map((item) => (
               <Pressable
                 key={item}
                 style={[styles.dropdownOption, item === category && styles.dropdownOptionActive]}

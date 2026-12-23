@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime, timezone
 
 from app.harvest_seasons import assign_lot, season_for
+from app.hidden_products import is_hidden_product
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
 from app.auth import IS_PRODUCTION, create_access_token, get_current_user, hash_password, verify_password
 from app import ratelimit
@@ -562,6 +563,12 @@ def get_farmer_cover(
     )
 
 
+def _refuse_hidden_product(name: str) -> None:
+    """Products of the categories hidden in phase 1 cannot be added (even by old app versions)."""
+    if is_hidden_product(name):
+        raise HTTPException(status_code=400, detail="This product is not available yet")
+
+
 @app.post("/farms", response_model=FarmResponse, status_code=status.HTTP_201_CREATED)
 def create_farm(
     payload: FarmCreate,
@@ -593,6 +600,7 @@ def create_batch(
         raise HTTPException(status_code=404, detail="Farm not found or not owned by user")
     if payload.min_order_kg > payload.total_quantity_kg:
         raise HTTPException(status_code=400, detail="min_order_kg cannot exceed total_quantity_kg")
+    _refuse_hidden_product(payload.product_name)
 
     batch = HarvestBatch(
         **payload.model_dump(),
@@ -1147,6 +1155,7 @@ def create_farm_product(
     if not farm or farm.owner_id != current_user.id:
         raise HTTPException(status_code=404, detail="Farm not found or not owned by user")
 
+    _refuse_hidden_product(payload.name)
     product = Product(farm_id=farm.id, **payload.model_dump())
     db.add(product)
     db.commit()
@@ -1168,6 +1177,8 @@ def create_farm_products_bulk(
     if not farm or farm.owner_id != current_user.id:
         raise HTTPException(status_code=404, detail="Farm not found or not owned by user")
 
+    for item in payload:
+        _refuse_hidden_product(item.name)
     products = [Product(farm_id=farm.id, **item.model_dump()) for item in payload]
     db.add_all(products)
     db.commit()
