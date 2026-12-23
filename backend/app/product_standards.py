@@ -13,7 +13,7 @@ Entries with check="listed" have size_kind=None: no size is asked until the rule
 
 # International standards (UNECE FFV, Codex) are the third choice after the EU and Greek ones; the owner approved
 # using them where they exist (they match the EU ones). Entries with "level": "unece" were read in the UNECE text.
-UNECE_FFV = "https://unece.org/sites/default/files/2023-12/{}.pdf"
+UNECE_FFV = "https://unece.org/sites/default/files/2023-12/{}.pdf"  # some files sit in 2024-03 (fixed per entry)
 
 EU_REGULATION = "https://eur-lex.europa.eu/eli/reg_del/2023/2429/oj/eng"
 ANNEX = "https://webgate.ec.europa.eu/reqs2/public/v2/requirement/auxi/eu/32023R2429_mktfrveg_annex_1b_{}.pdf"
@@ -114,6 +114,30 @@ STANDARDS: dict[str, dict] = {
         "classes": [],
         "size_kind": "mesh_mm",
         "size_note": "Τετράγωνο κόσκινο: ελάχιστο 28×28 mm (πρώιμες), 35×35 mm (κανονικές), 30×30 mm (μακρόστενες)· μέγιστο 80×80 mm (75×75 για μακρόστενες)",
+    },
+    "Καρπούζια": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV37_Watermelons_2023_e"),
+        "size_kind": "unit_weight_kg",
+        "size_note": "Βάρος τεμαχίου, χωρίς ελάχιστο· διαφορά στη συσκευασία έως 2 kg (3,5 kg αν το ελαφρύτερο ξεπερνά τα 6 kg)· ελάχιστο 8° Brix",
+    },
+    # Melons have only TWO classes (I and II).
+    "Πεπόνια": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV-23_Melons_2023_e").replace("2023-12", "2024-03"),
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": "weight_g_or_diameter_cm",
+        "size_note": "Ελάχιστο: Charentais, Galia, Ogen 250 g ή 7,5 cm· άλλα 300 g ή 8 cm· ελάχιστο 8° Brix (10° για Charentais)",
+    },
+    "Ρόδια": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV-64_Pomegranates_2023_e"),
+        "size_kind": "diameter_mm_or_weight_g",
+        "size_codes": {"A": "≥81 mm ή ≥501 g", "B": "71–80 mm ή 401–500 g", "C": "61–70 mm ή 301–400 g",
+                       "D": "51–60 mm ή 201–300 g", "E": "40–50 mm ή ≤200 g"},
+        "size_note": "Διάμετρος, βάρος ή κωδικός μεγέθους A–E (προαιρετικό για την Κατηγορία ΙΙ)",
+    },
+    "Σκόρδα": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV-18_Garlic_2023_e").replace("2023-12", "2024-03"),
+        "size_kind": "diameter_mm",
+        "size_note": "Ελάχιστη διάμετρος: Έξτρα 45 mm, Ι και ΙΙ 30 mm· διαφορά στη συσκευασία έως 15 mm (μικρότερο < 40 mm) ή 20 mm",
     },
     "Γκρέιπφρουτ": {**_LISTED, "size_note": "Κανόνας μεγέθους προς επιβεβαίωση"},
 }

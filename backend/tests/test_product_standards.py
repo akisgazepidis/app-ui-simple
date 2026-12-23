@@ -90,3 +90,10 @@ def test_potatoes_keep_the_letter_grade_and_take_a_size(api):
     r = api.c.post("/batches", headers=api.h(farmer), json={**base, "quality_grade": "GRADE_B", "size_label": "35×35 mm"})
     assert r.status_code == 201, r.text
     assert r.json()["quality_class"] is None and r.json()["size_label"] == "35×35 mm"
+
+
+def test_unece_melons_have_two_classes_and_garlic_three():
+    assert standard_for("Πεπόνια")["classes"] == ["CLASS_I", "CLASS_II"]
+    assert standard_for("Σκόρδα")["classes"] == ["EXTRA", "CLASS_I", "CLASS_II"]
+    assert standard_for("Καρπούζια")["level"] == "unece" and standard_for("Ρόδια")["size_codes"]["E"]
+    assert "2024-03" in standard_for("Πεπόνια")["source"]
