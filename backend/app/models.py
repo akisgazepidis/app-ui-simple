@@ -141,6 +141,37 @@ class User(Base):
         return self.full_name
 
 
+class Hub(Base):
+    """A collection centre (κέντρο συλλογής): a cooperative or a carrier's warehouse.
+
+    A user who is the operator of a hub can record weights and grades. This is not a
+    separate login role, so the same cooperative can also sell as a FARMER user.
+    """
+
+    __tablename__ = "hubs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False, default="COOPERATIVE")  # or CARRIER_WAREHOUSE
+    region: Mapped[str] = mapped_column(String(100), nullable=False)
+    address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    operator_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AppSetting(Base):
+    """Numbers the business may change without a release (limits, radius). Values are text."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str] = mapped_column(String(255), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
 class Farm(Base):
     __tablename__ = "farms"
 
@@ -154,6 +185,12 @@ class Farm(Base):
     area_stremmata: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True)
     certifications: Mapped[str | None] = mapped_column(Text, nullable=True)
     hub_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Where the farm is (phase 1: GPS, corrected by hand) and the collection centre it delivers to.
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    hub_id: Mapped[int | None] = mapped_column(ForeignKey("hubs.id"), nullable=True)
+    # A cooperative can hold farms of growers who have no profile in the app: their name, as information only.
+    grower_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     owner: Mapped["User"] = relationship(back_populates="farms")
