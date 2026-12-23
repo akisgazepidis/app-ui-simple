@@ -18,7 +18,7 @@ import uuid
 from datetime import datetime, timezone
 
 from app.harvest_seasons import assign_lot, season_for
-from app.geo import nearest_hub_within_radius
+from app.geo import get_float_setting, nearest_hub_within_radius
 from app.hidden_products import is_hidden_product
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
 from app.auth import IS_PRODUCTION, create_access_token, get_current_user, hash_password, verify_password
@@ -735,6 +735,23 @@ def _courier_for_farm(db: Session, farm: Farm) -> int | None:
     ).scalar_one_or_none()
 
 
+def _check_order_limits(db: Session, lines, found, fail) -> None:
+    """Phase 1 limits from app_settings (assumptions): at least 30 kg per collection centre,
+    all products together (a single product may be less), and at most 5 t per order.
+    The 100 kg minimum above 500 km waits for the delivery area (commit 7)."""
+    min_kg = Decimal(str(get_float_setting(db, "min_order_kg_per_hub", 30.0)))
+    max_kg = Decimal(str(get_float_setting(db, "max_order_kg", 5000.0)))
+    per_hub: dict[int | None, Decimal] = {}
+    for line in lines:
+        _, farm = found[line.batch_id]
+        per_hub[farm.hub_id] = per_hub.get(farm.hub_id, Decimal("0")) + line.quantity_kg
+    for total in per_hub.values():
+        if total < min_kg:
+            fail(400, None, f"Minimum order is {min_kg} kg per collection centre, all products together")
+    if sum(per_hub.values()) > max_kg:
+        fail(400, None, f"Maximum order is {max_kg} kg")
+
+
 def _place_orders(
     db: Session, buyer: User, lines: list[_Line], delivery: DeliveryDetails, many: bool
 ) -> list[Order]:
@@ -769,13 +786,8 @@ def _place_orders(
             fail(400, batch, "Batch is not available for purchase")
         if line.quantity_kg > batch.remaining_quantity_kg:
             fail(400, batch, "Insufficient remaining batch quantity")
-        if batch.remaining_quantity_kg < batch.min_order_kg:
-            # A leftover smaller than the minimum order can only be bought whole,
-            # otherwise it could never be sold.
-            if line.quantity_kg != batch.remaining_quantity_kg:
-                fail(400, batch, f"Only the whole remaining quantity ({batch.remaining_quantity_kg} kg) can be bought")
-        elif line.quantity_kg < batch.min_order_kg:
-            fail(400, batch, "Quantity below minimum order")
+
+    _check_order_limits(db, lines, found, fail)
 
     # Unverified farmers can sell up to a cap (app/verification.py).
     per_farmer: dict[int, tuple[str, Decimal]] = {}
