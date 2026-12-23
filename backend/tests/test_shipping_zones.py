@@ -65,3 +65,16 @@ def test_unknown_area_is_refused_and_old_flat_fee_still_works(api, seeded):
     assert _buy(api, buyer, batch, "50.00", 999).status_code == 400
     r = _buy(api, buyer, batch, "50.00", None)
     assert r.status_code == 201 and Decimal(r.json()["shipping_amount"]) == Decimal("50.00")
+
+
+def test_farm_without_a_hub_is_charged_by_the_zone_of_the_area(api, seeded):
+    farmer = api.user("farmer")
+    farm = api.c.post("/farms", headers=api.h(farmer), json={"name": "F", "region": "Αττική"}).json()
+    b = api.c.post("/batches", headers=api.h(farmer), json={
+        "farm_id": farm["id"], "product_name": "Πατάτες", "quality_grade": "GRADE_A",
+        "packaging_type": "CRATE", "total_quantity_kg": "500", "min_order_kg": "30",
+        "starting_price_per_kg": "1", "harvest_date": "2026-12-23"}).json()
+    buyer = api.user("buyer")
+    r = _buy(api, buyer, b, "100.00", 1)
+    assert r.status_code == 201, r.text
+    assert Decimal(r.json()["shipping_amount"]) == Decimal("35.00")

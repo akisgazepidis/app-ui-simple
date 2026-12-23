@@ -824,9 +824,13 @@ def _freight_by_hub(db: Session, lines, found, delivery: DeliveryDetails, fail):
     far_min = Decimal(str(get_float_setting(db, "min_order_kg_far", 100.0)))
     result: dict[int | None, Decimal] = {}
     for hub_id, kg in kg_by_hub.items():
-        hub_area = area if area.hub_id == hub_id else db.execute(
-            select(DeliveryArea).where(DeliveryArea.hub_id == hub_id, DeliveryArea.name == area.name)
-        ).scalar_one_or_none() if hub_id is not None else None
+        if hub_id is None or area.hub_id == hub_id:
+            # A farm with no collection centre yet (old data) is charged by the zone of the picked area.
+            hub_area = area
+        else:
+            hub_area = db.execute(
+                select(DeliveryArea).where(DeliveryArea.hub_id == hub_id, DeliveryArea.name == area.name)
+            ).scalar_one_or_none()
         if hub_area is None:
             fail(400, None, "This delivery area is not served from the collection centre of the products")
         if hub_area.distance_zone == "C" and kg < far_min:
