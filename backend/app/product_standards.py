@@ -11,6 +11,10 @@ standard are here. Every other product keeps the old A/B/C grade until decided.
 Entries with check="listed" have size_kind=None: no size is asked until the rule is verified.
 """
 
+# International standards (UNECE FFV, Codex) are the third choice after the EU and Greek ones; the owner approved
+# using them where they exist (they match the EU ones). Entries with "level": "unece" were read in the UNECE text.
+UNECE_FFV = "https://unece.org/sites/default/files/2023-12/{}.pdf"
+
 EU_REGULATION = "https://eur-lex.europa.eu/eli/reg_del/2023/2429/oj/eng"
 ANNEX = "https://webgate.ec.europa.eu/reqs2/public/v2/requirement/auxi/eu/32023R2429_mktfrveg_annex_1b_{}.pdf"
 
@@ -92,6 +96,25 @@ STANDARDS: dict[str, dict] = {
         "size_note": "Ελάχιστη διάμετρος 45 mm (κλημεντίνες 35 mm)",
     },
     # Grapefruit is named in the 2023 citrus standard but is not in the consolidated text that was read.
+    # --- UNECE standards (read in the standard's own text, 2023 editions) ---
+    "Αγγούρια": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV15_Cucumbers_2023_e"),
+        "size_kind": "weight_g_or_length_diameter",
+        "size_note": "Βάρος ή μήκος και διάμετρος, χωρίς ελάχιστο· διαφορά βάρους στη συσκευασία έως 150 g (μικρότερο ≥ 400 g) ή 100 g (180–400 g), διαφορά μήκους έως 5 cm",
+    },
+    "Κρεμμύδια": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV-25_Onions_2023_e"),
+        "classes": ["CLASS_I", "CLASS_II"],
+        "size_kind": "diameter_mm",
+        "size_note": "Μέγιστη διάμετρος στον ισημερινό, ελάχιστη 10 mm· διαφορά στη συσκευασία έως 15 mm (μικρότερο < 40 mm), 20 mm (40–55 mm), 30 mm (≥ 55 mm)",
+    },
+    # The potato standard has NO quality classes (only minimum requirements and sizes): the old A/B/C grade stays.
+    "Πατάτες": {
+        "check": "primary", "level": "unece", "source": UNECE_FFV.format("FFV52_EarlyandWarePotatoes_2023_e"),
+        "classes": [],
+        "size_kind": "mesh_mm",
+        "size_note": "Τετράγωνο κόσκινο: ελάχιστο 28×28 mm (πρώιμες), 35×35 mm (κανονικές), 30×30 mm (μακρόστενες)· μέγιστο 80×80 mm (75×75 για μακρόστενες)",
+    },
     "Γκρέιπφρουτ": {**_LISTED, "size_note": "Κανόνας μεγέθους προς επιβεβαίωση"},
 }
 

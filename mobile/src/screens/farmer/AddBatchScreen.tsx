@@ -167,8 +167,9 @@ export default function AddBatchScreen({
       return;
     }
 
-    const useClass = !!standard && !batch;
-    if (useClass ? !qualityClass : !qualityGrade && !standard) {
+    const classBased = !!standard && standard.classes.length > 0;
+    const useClass = classBased && !batch;
+    if (useClass ? !qualityClass : !qualityGrade && !classBased) {
       Alert.alert(t("error"), t("qualityRequired"));
       return;
     }
@@ -178,7 +179,7 @@ export default function AddBatchScreen({
     try {
       if (batch) {
         await api.updateBatch(batch.id, {
-          ...(standard ? {} : { quality_grade: qualityGrade! }),
+          ...(classBased ? {} : { quality_grade: qualityGrade! }),
           packaging_type: packagingType,
           total_quantity_kg: quantity,
           min_order_kg: minimumQuantity,
@@ -195,9 +196,9 @@ export default function AddBatchScreen({
           product_id: product.id,
           product_name: product.name,
           variety: product.variety ?? null,
-          ...(standard
+          ...(classBased
             ? { quality_class: qualityClass!, size_label: sizeLabel.trim() || null }
-            : { quality_grade: qualityGrade! }),
+            : { quality_grade: qualityGrade!, ...(standard ? { size_label: sizeLabel.trim() || null } : {}) }),
           packaging_type: packagingType,
           total_quantity_kg: quantity,
           min_order_kg: minimumQuantity,
@@ -294,7 +295,7 @@ export default function AddBatchScreen({
           keyboardType="decimal-pad"
         />
 
-        {standard && !batch ? (
+        {standard && standard.classes.length > 0 && !batch ? (
           <>
             <Text style={styles.label}>{t("qualityClassLabel")}</Text>
             <View style={styles.pillsRow}>
@@ -329,7 +330,7 @@ export default function AddBatchScreen({
             ) : null}
           </>
         ) : null}
-        {!standard ? (
+        {!standard || standard.classes.length === 0 ? (
           <>
         <Text style={styles.label}>{t("qualityRequiredLabel")}</Text>
         <View style={styles.pillsRow}>
@@ -351,6 +352,18 @@ export default function AddBatchScreen({
             );
           })}
         </View>
+            {standard && standard.size_kind && !batch ? (
+              <>
+                <Text style={styles.label}>{t("sizeLabel")}</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder={standard.size_note ?? ""}
+                  placeholderTextColor="#9ca3af"
+                  value={sizeLabel}
+                  onChangeText={setSizeLabel}
+                />
+              </>
+            ) : null}
           </>
         ) : null}
 

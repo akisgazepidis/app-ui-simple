@@ -72,3 +72,21 @@ def test_old_grade_a_on_lettuce_becomes_class_i(api):
     farmer, farm = _farm(api)
     r = _batch(api, farmer, farm, "Μαρούλι", quality_grade="GRADE_A")
     assert r.status_code == 201 and r.json()["quality_class"] == "CLASS_I"
+
+
+def test_unece_standards_cucumbers_onions_potatoes():
+    assert standard_for("Αγγούρια")["classes"] == ["EXTRA", "CLASS_I", "CLASS_II"]
+    assert standard_for("Κρεμμύδια")["classes"] == ["CLASS_I", "CLASS_II"]
+    assert standard_for("Πατάτες")["classes"] == []  # the potato standard has no classes
+    assert standard_for("Πατάτες")["level"] == "unece"
+
+
+def test_potatoes_keep_the_letter_grade_and_take_a_size(api):
+    farmer = api.user("farmer")
+    farm = api.c.post("/farms", headers=api.h(farmer), json={"name": "F", "region": "Αττική"}).json()
+    base = {"farm_id": farm["id"], "product_name": "Πατάτες", "packaging_type": "CRATE", "total_quantity_kg": "100",
+            "min_order_kg": "30", "starting_price_per_kg": "1", "harvest_date": "2026-12-23"}
+    assert api.c.post("/batches", headers=api.h(farmer), json=base).status_code == 422  # a grade is needed
+    r = api.c.post("/batches", headers=api.h(farmer), json={**base, "quality_grade": "GRADE_B", "size_label": "35×35 mm"})
+    assert r.status_code == 201, r.text
+    assert r.json()["quality_class"] is None and r.json()["size_label"] == "35×35 mm"

@@ -579,6 +579,13 @@ def _resolve_quality(payload) -> dict:
         if payload.quality_grade is None:
             raise HTTPException(status_code=422, detail="quality_grade is required")
         return {"quality_class": None, "size_label": None}
+    if not standard["classes"]:
+        # A standard without classes (e.g. potatoes): size only; the quality stays the old A/B/C grade.
+        if payload.quality_grade is None:
+            raise HTTPException(status_code=422, detail="quality_grade is required")
+        if payload.size_label and standard["size_kind"] is None:
+            raise HTTPException(status_code=422, detail="No size is asked for this product yet")
+        return {"quality_class": None, "size_label": payload.size_label or None}
     quality_class = payload.quality_class
     if quality_class is None and payload.quality_grade is not None:
         # An older app version sends only the A/B/C grade: A, B, C become Extra, I, II.
