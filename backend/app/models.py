@@ -331,6 +331,8 @@ class Order(Base):
     delivery_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     delivery_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_area_id: Mapped[int | None] = mapped_column(ForeignKey("delivery_areas.id"), nullable=True)
+    # A reservation can be cancelled by the buyer until the harvest reaches the centre (see app/reservations.py).
+    is_reservation: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
     batch: Mapped["HarvestBatch"] = relationship(back_populates="orders")
     buyer: Mapped["User"] = relationship(back_populates="orders")

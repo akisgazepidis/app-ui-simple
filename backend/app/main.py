@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from app.harvest_seasons import assign_lot, season_for
 from app.shipping import get_area, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
+from app.reservations import can_cancel, cancel_reservation, reservation_mode
 from app.estimate import buyable_kg, visible_pct
 from app.hidden_products import is_hidden_product
 from app.product_standards import CLASSES, LEGACY_GRADE, STANDARDS, standard_for
@@ -901,6 +902,7 @@ def _place_orders(
 
     delivery = _clean_delivery(delivery)
     hub_freight, area = _freight_by_hub(db, lines, found, delivery, fail)
+    reserving = reservation_mode(db)
     freight_charged: set[int | None] = set()
     parcels: dict[int, tuple[str, str, int | None]] = {}
     orders: list[Order] = []
@@ -950,6 +952,7 @@ def _place_orders(
             delivery_postal_code=delivery.postal_code,
             delivery_notes=delivery.notes,
             delivery_area_id=area.id if area else None,
+            is_reservation=reserving,
         )
         db.add(order)
         orders.append(order)
@@ -1045,6 +1048,8 @@ def _order_list_item(
         "total_amount": order.total_amount,
         "status": order.status,
         "created_at": order.created_at,
+        "is_reservation": order.is_reservation,
+        "can_cancel": can_cancel(order, shipment),
         "product_name": batch.product_name,
         "variety": batch.variety,
         "farm_id": farm.id,
@@ -1173,6 +1178,21 @@ def list_my_sales(
         }
         for order, batch, farm, shipment, buyer in rows
     ]
+
+
+@app.post("/orders/{order_id}/cancel", response_model=OrderResponse)
+def cancel_order(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """The buyer cancels a reservation until the harvest reaches the collection centre; the kilos go back."""
+    order = db.execute(select(Order).where(Order.id == order_id).with_for_update()).scalar_one_or_none()
+    if not order or order.buyer_id != current_user.id:
+        raise HTTPException(404, "Order not found")
+    shipment = db.execute(select(Shipment).where(Shipment.order_id == order.id)).scalar_one_or_none()
+    if not can_cancel(order, shipment):
+        raise HTTPException(400, "This order can no longer be cancelled")
+    cancel_reservation(db, order)
+    db.commit()
+    db.refresh(order)
+    return order
 
 
 @app.post("/deliveries/confirm", response_model=ShipmentResponse)

@@ -286,6 +286,11 @@ export const api = {
       body: JSON.stringify({ reply }),
     }),
 
+  /** The buyer cancels a reservation; the kilos go back to the harvest. */
+  cancelOrder: async (orderId: number) => {
+    return request<{ id: number; status: string }>(`/orders/${orderId}/cancel`, { method: "POST" });
+  },
+
   /** The buyer scanned the courier's delivery QR: completes the order. */
   confirmDelivery: async (code: string) => {
     return request<{ order_id: number; status: string }>("/deliveries/confirm", {

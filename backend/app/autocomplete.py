@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
+from app.reservations import cancel_overdue_reservations
 from app.models import Order, OrderStatus, Shipment, ShipmentStatus
 
 AUTO_COMPLETE_DAYS = int(os.getenv("AUTO_COMPLETE_DAYS", "3"))
@@ -58,6 +59,9 @@ def complete_overdue(db: Session, now: datetime | None = None) -> list[int]:
 def _run_once() -> None:
     with SessionLocal() as db:
         done = complete_overdue(db)
+        cancelled = cancel_overdue_reservations(db)
+        if cancelled:
+            logger.info("Reservations cancelled after the deadline: orders {}", cancelled)
     if done:
         logger.info("Completed by themselves (no scan, no problem reported): orders {}", done)
 

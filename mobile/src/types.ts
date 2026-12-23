@@ -162,6 +162,9 @@ export interface BuyerOrder extends Order {
    * unless the buyer reports a problem first. */
   auto_complete_at?: string | null;
   dispute_reason?: string | null;
+  /** A reservation the buyer can still cancel (the harvest has not reached the centre). */
+  is_reservation?: boolean;
+  can_cancel?: boolean;
 }
 
 export type VerificationStatus = "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED";

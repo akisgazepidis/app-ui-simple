@@ -337,12 +337,15 @@ class OrderResponse(BaseModel):
     total_amount: Decimal
     status: OrderStatus
     created_at: datetime
+    is_reservation: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class OrderListItem(OrderResponse):
     """An order with the details both list screens need."""
+
+    can_cancel: bool = False
 
     product_name: str
     variety: str | None = None

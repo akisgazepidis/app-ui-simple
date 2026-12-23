@@ -52,6 +52,24 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
   const [problemOrder, setProblemOrder] = useState<BuyerOrder | null>(null);
   const [verification, setVerification] = useState<VerificationInfo | null>(null);
 
+  const handleCancel = (order: BuyerOrder) => {
+    Alert.alert(t("cancelReservation"), t("cancelReservationAsk"), [
+      { text: t("cancel"), style: "cancel" },
+      {
+        text: t("cancelReservation"),
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await api.cancelOrder(order.id);
+            void loadOrders(true);
+          } catch (err: any) {
+            Alert.alert(t("error"), err?.message || t("error"));
+          }
+        },
+      },
+    ]);
+  };
+
   const handleReportProblem = async (order: BuyerOrder, reason: string) => {
     if (!order.tracking_token) return;
     try {
@@ -240,6 +258,7 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
           onHandToCourier={isFarmer ? setPickupSale : undefined}
           onScanDelivery={isFarmer ? undefined : setScanningOrder}
           onReportProblem={isFarmer ? undefined : setProblemOrder}
+          onCancel={isFarmer ? undefined : handleCancel}
         />
       )}
     />
