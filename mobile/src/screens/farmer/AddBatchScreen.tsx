@@ -191,6 +191,32 @@ export default function AddBatchScreen({
     { label: t("packagingSack"), value: "SACK" },
   ];
 
+  // Within the same size, a lower quality may not cost more than a better one (also checked by the server).
+  const nameOf = (row: CategoryDraft) => {
+    const classBased = !!standard && standard.classes.length > 0;
+    const quality = classBased
+      ? t(CLASS_KEYS[row.quality!] ?? "qualityClassLabel")
+      : `${t("quality")} ${qualityLabel(row.quality)}`;
+    return row.size && row.size !== MIXED_SIZES ? `${quality} ${sizeInline(row.size, t)}` : quality;
+  };
+  const sizeOf = (row: CategoryDraft) => (row.size === MIXED_SIZES ? "" : row.size);
+  /** The message when this category costs more than a better quality of the same size, else null. */
+  const priceConflict = (row: CategoryDraft): string | null => {
+    if (!row.quality || !(Number(row.price) > 0)) return null;
+    const better = categories.find(
+      (other) =>
+        other.key !== row.key &&
+        !!other.quality &&
+        Number(other.price) > 0 &&
+        sizeOf(other) === sizeOf(row) &&
+        (QUALITY_RANK[row.quality!] ?? 0) > (QUALITY_RANK[other.quality!] ?? 0) &&
+        Number(row.price) > Number(other.price)
+    );
+    return better
+      ? t("priceOrderError").replace("{lower}", nameOf(row)).replace("{higher}", nameOf(better))
+      : null;
+  };
+
   const handleCreate = async () => {
     if (!product) {
       Alert.alert(t("error"), t("harvestSaveFailed"));
@@ -226,26 +252,12 @@ export default function AddBatchScreen({
       }
     }
 
-    const nameOf = (row: CategoryDraft) => {
-      const quality = classBased
-        ? t(CLASS_KEYS[row.quality!] ?? "qualityClassLabel")
-        : `${t("quality")} ${qualityLabel(row.quality)}`;
-      return row.size && row.size !== MIXED_SIZES ? `${quality} ${sizeInline(row.size, t)}` : quality;
-    };
-    const sizeOf = (row: CategoryDraft) => (row.size === MIXED_SIZES ? "" : row.size);
-    for (const lower of categories) {
-      for (const better of categories) {
-        if (
-          sizeOf(lower) === sizeOf(better) &&
-          (QUALITY_RANK[lower.quality!] ?? 0) > (QUALITY_RANK[better.quality!] ?? 0) &&
-          Number(lower.price) > Number(better.price)
-        ) {
-          Alert.alert(
-            t("error"),
-            t("priceOrderError").replace("{lower}", nameOf(lower)).replace("{higher}", nameOf(better))
-          );
-          return;
-        }
+    for (const row of categories) {
+      const conflict = priceConflict(row);
+      if (conflict) {
+        setOpenKey(row.key);
+        Alert.alert(t("error"), conflict);
+        return;
       }
     }
 
@@ -440,6 +452,7 @@ export default function AddBatchScreen({
             classBased ? t(CLASS_KEYS[option] ?? "qualityClassLabel") : `${t("quality")} ${qualityLabel(option)}`;
           const sizeName = row.size === MIXED_SIZES ? t("mixedSizes") : sizeInline(row.size, t);
           const open = openKey === row.key;
+          const conflict = priceConflict(row);
           const summary =
             Number(row.kg) > 0 || Number(row.price) > 0
               ? `${row.kg || "—"} kg · ${row.price ? `€${Number(row.price).toFixed(2)}/kg` : "—"}`
@@ -448,7 +461,10 @@ export default function AddBatchScreen({
             ? [qualityName(row.quality), sizeName].filter(Boolean).join(" · ")
             : t("categoryNew");
           return (
-            <View key={row.key} style={[styles.categoryCard, open && styles.categoryCardOpen]}>
+            <View
+              key={row.key}
+              style={[styles.categoryCard, open && styles.categoryCardOpen, conflict && styles.categoryCardConflict]}
+            >
               <Pressable
                 style={styles.categoryHeader}
                 onPress={() => setOpenKey(open ? null : row.key)}
@@ -465,6 +481,11 @@ export default function AddBatchScreen({
                   {!open ? (
                     <Text style={styles.categorySummary} numberOfLines={1}>
                       {summary}
+                    </Text>
+                  ) : null}
+                  {!open && conflict ? (
+                    <Text style={styles.conflictText} numberOfLines={2}>
+                      {conflict}
                     </Text>
                   ) : null}
                 </View>
@@ -574,6 +595,7 @@ export default function AddBatchScreen({
                   />
                 </View>
               </View>
+              {conflict ? <Text style={styles.conflictText}>{conflict}</Text> : null}
               </>
               ) : null}
             </View>
@@ -703,6 +725,14 @@ const styles = StyleSheet.create({
   },
   categoryCardOpen: {
     borderColor: uiTheme.colors.primary,
+  },
+  categoryCardConflict: {
+    borderColor: "#dc2626",
+  },
+  conflictText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#b91c1c",
   },
   categoryHeader: {
     flexDirection: "row",
