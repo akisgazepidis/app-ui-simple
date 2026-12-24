@@ -464,20 +464,23 @@ export default function AddBatchScreen({
                       }
                       accessibilityRole="radio"
                       accessibilityState={{ selected: active }}
+                      accessibilityHint={help ? t(help) : undefined}
                     >
-                      <View style={[styles.radio, active && styles.radioActive]}>
-                        {active ? <View style={styles.radioDot} /> : null}
-                      </View>
-                      <View style={styles.qualityTextWrap}>
-                        <Text style={[styles.qualityName, active && styles.pillTextActive]}>
-                          {qualityName(option)}
-                        </Text>
-                        {help ? <Text style={styles.qualityHelp}>{t(help)}</Text> : null}
-                      </View>
+                      <Text
+                        style={[styles.qualityName, active && styles.pillTextActive]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {qualityName(option)}
+                      </Text>
                     </Pressable>
                   );
                 })}
               </View>
+              {/* The plain-language explanation of the chosen quality only, to keep the block short. */}
+              {row.quality && QUALITY_HELP_KEYS[row.quality] ? (
+                <Text style={styles.qualityHelp}>{t(QUALITY_HELP_KEYS[row.quality])}</Text>
+              ) : null}
 
               {standard && standard.size_ranges.length > 0 ? (
                 <>
@@ -670,14 +673,15 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.text,
   },
   qualityList: {
-    gap: 6,
+    flexDirection: "row",
+    gap: 8,
   },
   qualityOption: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 11,
+    paddingHorizontal: 6,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: uiTheme.colors.outline,
@@ -686,29 +690,6 @@ const styles = StyleSheet.create({
   qualityOptionActive: {
     backgroundColor: uiTheme.colors.primarySoft,
     borderColor: uiTheme.colors.primary,
-  },
-  radio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: uiTheme.colors.muted,
-    marginTop: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radioActive: {
-    borderColor: uiTheme.colors.primary,
-  },
-  radioDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: uiTheme.colors.primary,
-  },
-  qualityTextWrap: {
-    flex: 1,
-    gap: 2,
   },
   qualityName: {
     fontSize: 14,
