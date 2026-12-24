@@ -19,7 +19,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchClassText, batchQualityText, lotCategories } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, lotCategories, sizeInline } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -1273,7 +1273,7 @@ export default function FarmerProfileScreen({
                               {lotCategories(lotsFor(farm.id, product)).map(({ key, lots }) => {
                                 const label = batchQualityText(lots[0], t) || t("batch");
                                 const qualityLine = batchClassText(lots[0], t) || t("batch");
-                                const sizeLine = lots[0].size_label?.trim();
+                                const sizeLine = sizeInline(lots[0].size_label, t);
                                 const price = Math.min(...lots.map((lot) => Number(lot.starting_price_per_kg)));
                                 const kg = lots.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
                                 return (

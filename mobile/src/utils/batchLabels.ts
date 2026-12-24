@@ -40,19 +40,34 @@ export function batchQualityText(
   t: (key: TranslationKey) => string
 ): string {
   const klass = batchClassText(batch, t);
-  const size = batch.size_label?.trim();
+  const size = sizeInline(batch.size_label, t);
   return size ? (klass ? `${klass} · ${size}` : size) : klass;
 }
 
-/** The size line of a batch: "Καρποί/kg: 181–200" for sizes counted per kg (olives), else "Μέγεθος: 75–80 mm". */
+/** A size label split into what it measures and its value: "181–200 /kg" → fruits per kg, "181–200". */
+export function sizeParts(label: string): { unit: TranslationKey; value: string } {
+  if (label.endsWith(" /kg")) return { unit: "fruitsPerKg", value: label.slice(0, -4) };
+  if (label.endsWith(" /100 g")) return { unit: "fruitsPer100g", value: label.slice(0, -7) };
+  return { unit: "size", value: label };
+}
+
+/** A size inside a sentence: "75–80 mm", or "181–200 καρποί/kg" for sizes counted in fruits. */
+export function sizeInline(label: string | null | undefined, t: (key: TranslationKey) => string): string {
+  const size = label?.trim();
+  if (!size) return "";
+  const { unit, value } = sizeParts(size);
+  return unit === "size" ? value : `${value} ${t(unit).toLocaleLowerCase("el-GR")}`;
+}
+
+/** The size line of a batch: "Καρποί/kg: 181–200" for sizes counted in fruits, else "Μέγεθος: 75–80 mm". */
 export function batchSizeText(
   batch: { size_label?: string | null },
   t: (key: TranslationKey) => string
 ): string {
   const size = batch.size_label?.trim();
   if (!size) return "";
-  if (size.endsWith(" /kg")) return `${t("fruitsPerKg")}: ${size.slice(0, -4)}`;
-  return `${t("size")}: ${size}`;
+  const { unit, value } = sizeParts(size);
+  return `${t(unit)}: ${value}`;
 }
 
 type CategoryFields = { quality_grade?: string | null; quality_class?: string | null; size_label?: string | null };

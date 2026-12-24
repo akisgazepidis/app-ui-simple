@@ -7,7 +7,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { batchClassText, batchQualityText, lotCategories, packagingLabel } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, lotCategories, packagingLabel, sizeInline } from "../../utils/batchLabels";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import { Text, TextInput } from "../../components/FixedText";
@@ -149,9 +149,9 @@ export default function BatchDetailScreen({
                       <Text style={[styles.categoryName, active && styles.categoryTextActive]} numberOfLines={1}>
                         {batchClassText(category, t)}
                       </Text>
-                      {category.size_label?.trim() ? (
+                      {sizeInline(category.size_label, t) ? (
                         <Text style={[styles.categoryMeta, active && styles.categoryTextActive]} numberOfLines={1}>
-                          {category.size_label.trim()}
+                          {sizeInline(category.size_label, t)}
                         </Text>
                       ) : null}
                       <Text style={[styles.categoryMeta, active && styles.categoryTextActive]}>

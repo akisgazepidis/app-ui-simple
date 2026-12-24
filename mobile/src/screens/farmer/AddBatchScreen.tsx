@@ -11,11 +11,14 @@ import {
 import {
   QUALITY_GRADES,
   qualityLabel,
+  sizeInline,
+  sizeParts,
   type PackagingType,
   type QualityGrade,
 } from "../../utils/batchLabels";
 import { formatDate, formatLocalDate, parseDisplayDate } from "../../utils/date";
 import { DateField } from "../../components/DateField";
+import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { Text, TextInput } from "../../components/FixedText";
 import { api, type ProductStandard } from "../../api/client";
@@ -201,7 +204,7 @@ export default function AddBatchScreen({
       const quality = classBased
         ? t(CLASS_KEYS[row.quality!] ?? "qualityClassLabel")
         : `${t("quality")} ${qualityLabel(row.quality)}`;
-      return row.size && row.size !== MIXED_SIZES ? `${quality} ${row.size}` : quality;
+      return row.size && row.size !== MIXED_SIZES ? `${quality} ${sizeInline(row.size, t)}` : quality;
     };
     const sizeOf = (row: CategoryDraft) => (row.size === MIXED_SIZES ? "" : row.size);
     for (const lower of categories) {
@@ -472,30 +475,22 @@ export default function AddBatchScreen({
 
               {standard && standard.size_ranges.length > 0 ? (
                 <>
-                  <Text style={styles.label}>{t("sizeRequiredLabel")}</Text>
-                  <View style={styles.sizeRow}>
-                    {[
+                  <Text style={styles.label}>
+                    {t(sizeParts(standard.size_ranges[0]).unit)} *
+                  </Text>
+                  <GreekRegionalUnitDropdown<string>
+                    value={row.size}
+                    onChange={(range) => updateCategory(row.key, { size: range })}
+                    placeholder={t("chooseSize")}
+                    searchable={false}
+                    options={[
                       ...standard.size_ranges,
                       ...(classBased && row.quality && standard.unsized_classes.includes(row.quality)
                         ? [MIXED_SIZES]
                         : []),
-                    ].map((range) => {
-                      const active = row.size === range;
-                      return (
-                        <Pressable
-                          key={range}
-                          style={[styles.sizePill, active && styles.sizePillActive]}
-                          onPress={() => updateCategory(row.key, { size: range })}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                        >
-                          <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                            {range === MIXED_SIZES ? t("mixedSizes") : range}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                    ]}
+                    labelOf={(range) => (range === MIXED_SIZES ? t("mixedSizes") : sizeParts(range).value)}
+                  />
                   {standard.size_note ? <Text style={styles.hint}>{standard.size_note}</Text> : null}
                 </>
               ) : null}
@@ -741,23 +736,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: uiTheme.colors.primary,
-  },
-  sizeRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  sizePill: {
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: uiTheme.radius.pill,
-    borderWidth: 1,
-    borderColor: uiTheme.colors.outline,
-    backgroundColor: uiTheme.colors.background,
-  },
-  sizePillActive: {
-    backgroundColor: uiTheme.colors.primarySoft,
-    borderColor: uiTheme.colors.primary,
   },
   pillsRow: {
     flexDirection: "row",

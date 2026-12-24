@@ -9,6 +9,7 @@ Each list is recorded in the Root2Table doc «ποιότητες ανά προϊ
 Products without an entry ask for no size.
 """
 
+# Sizes counted in fruits end in " /kg" or " /100 g"; the app shows them under «Καρποί/kg» or «Καρποί/100 g».
 SIZE_RANGES: dict[str, dict] = {
     # Table olives, IOC trade standard scale (fruits per kg); above 410 the standard steps by 50.
     "Ελιές": {
@@ -84,12 +85,12 @@ SIZE_RANGES: dict[str, dict] = {
     "Μπρόκολο": {"ranges": ["6–10 cm", "10–14 cm", "14–18 cm", "18+ cm"]},
     "Φουντούκια": {"ranges": ["12–15 mm", "15–18 mm", "18–21 mm", "21+ mm"], "unsized": ["CLASS_II"]},
     "Αμύγδαλα": {
-        "ranges": ["έως 180 τεμ./kg", "180–220 τεμ./kg", "220–260 τεμ./kg", "260+ τεμ./kg"],
+        "ranges": ["έως 180 /kg", "181–220 /kg", "221–260 /kg", "261+ /kg"],
         "unsized": ["EXTRA", "CLASS_I", "CLASS_II"],
     },
     "Φιστίκια": {
-        "ranges": ["κάτω από 71 τεμ./100 g", "71–85 τεμ./100 g", "85–99 τεμ./100 g",
-                   "99–113 τεμ./100 g", "πάνω από 113 τεμ./100 g"],
+        "ranges": ["κάτω από 71 /100 g", "71–85 /100 g", "85–99 /100 g",
+                   "99–113 /100 g", "πάνω από 113 /100 g"],
         "unsized": ["CLASS_II"],
     },
 }

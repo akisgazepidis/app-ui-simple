@@ -21,6 +21,10 @@ interface GreekRegionalUnitDropdownProps<T extends string> {
   emptyText?: string;
   /** Called when the list opens or its search box gets focus, with the dropdown's view. */
   onOpen?: (view: React.ComponentRef<typeof View> | null) => void;
+  /** Show the search box (default true); short lists don't need it. */
+  searchable?: boolean;
+  /** Text shown for a choice, when it differs from its value. */
+  labelOf?: (value: T) => string;
 }
 
 export default function GreekRegionalUnitDropdown<
@@ -32,6 +36,8 @@ export default function GreekRegionalUnitDropdown<
   options,
   emptyText,
   onOpen,
+  searchable = true,
+  labelOf = (unit) => unit,
 }: GreekRegionalUnitDropdownProps<T>) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -60,17 +66,18 @@ export default function GreekRegionalUnitDropdown<
           setOpen((current) => !current);
         }}
         accessibilityRole="button"
-        accessibilityLabel={value || placeholder}
+        accessibilityLabel={value ? labelOf(value) : placeholder}
         accessibilityState={{ expanded: open }}
       >
         <Text style={[styles.triggerText, !value && styles.placeholderText]}>
-          {value || placeholder}
+          {value ? labelOf(value) : placeholder}
         </Text>
         <Text style={styles.arrow}>{open ? "▲" : "▼"}</Text>
       </Pressable>
 
       {open ? (
         <View style={styles.menu}>
+          {searchable ? (
           <TextInput
             style={styles.searchInput}
             placeholder={t("regionSearchPlaceholder")}
@@ -79,6 +86,7 @@ export default function GreekRegionalUnitDropdown<
             onFocus={() => onOpen?.(wrapperRef.current)}
             autoCapitalize="none"
           />
+          ) : null}
 
           <ScrollView
             style={styles.list}
@@ -103,7 +111,7 @@ export default function GreekRegionalUnitDropdown<
                         selected && styles.optionTextSelected,
                       ]}
                     >
-                      {unit}
+                      {labelOf(unit)}
                     </Text>
                   </Pressable>
                 );
@@ -170,7 +178,7 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.background,
   },
   list: {
-    maxHeight: 190,
+    maxHeight: 230,
   },
   emptyText: {
     padding: 10,

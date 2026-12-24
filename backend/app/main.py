@@ -724,7 +724,8 @@ def _check_price_order(categories: list[tuple[str | None, str | None, Decimal]])
             if (size or "").lower() != (other_size or "").lower():
                 continue
             if QUALITY_RANK[quality] > QUALITY_RANK[other_q] and price > other_price:
-                where = f" {size}" if size else ""
+                shown = (size or "").replace(" /100 g", " καρποί/100 g").replace(" /kg", " καρποί/kg")
+                where = f" {shown}" if size else ""
                 raise HTTPException(
                     status_code=422,
                     detail=f"Η {QUALITY_NAMES[quality]}{where} δεν μπορεί να είναι ακριβότερη "
