@@ -119,8 +119,8 @@ export default function ChooseHarvestScreen({
   const sizeText = (key: string) => {
     const lot = sizes.find((item) => sizeKey(item) === key);
     if (!lot) return "";
-    const label = sizeInline(lot.size_label, t) || t("mixedSizes");
-    return `${label} · ${Number(lot.remaining_quantity_kg)} kg`;
+    // The kilos show once, under the choices, for the chosen size.
+    return sizeInline(lot.size_label, t) || t("mixedSizes");
   };
 
   return (
