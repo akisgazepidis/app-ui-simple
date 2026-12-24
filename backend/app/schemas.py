@@ -144,7 +144,6 @@ class FarmResponse(BaseModel):
     hub_name: str | None
     latitude: float | None = None
     longitude: float | None = None
-    hub_id: int | None = None
     grower_name: str | None = None
     created_at: datetime
 

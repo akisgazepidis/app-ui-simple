@@ -5,7 +5,7 @@ The courier taps «Το βάρος συμφωνεί» or enters the kilos they w
 - More beyond that: the courier takes the extra kilos out and hands them back to the seller,
   who is told; the order does not change.
 - Less beyond that: the order drops to the weighed kilos; its subtotal, the freight of its
-  collection centre in the same checkout and the totals are worked out again, and buyer and
+  pickup point (the seller's courier) in the same checkout and the totals are worked out again, and buyer and
   seller are told. The missing kilos do not return to stock: they were never brought.
 """
 
@@ -16,8 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.geo import get_float_setting
-from app.models import DeliveryArea, Farm, HarvestBatch, Order, OrderStatus
-from app.shipping import tiered_freight
+from app.models import Courier, DeliveryArea, HarvestBatch, Order, OrderStatus, Shipment
+from app.shipping import delivery_zone, tiered_freight
 
 TWO_PLACES = Decimal("0.01")
 
@@ -38,31 +38,21 @@ class Reduction:
     old_total: Decimal
 
 
-def _hub_of(db: Session, order: Order) -> int | None:
-    batch = db.get(HarvestBatch, order.batch_id)
-    farm = db.get(Farm, batch.farm_id) if batch else None
-    return farm.hub_id if farm else None
-
-
-def _zone(db: Session, area: DeliveryArea, hub_id: int | None) -> str | None:
-    """The freight zone of the delivery area as served from this collection centre."""
-    if hub_id is None or area.hub_id == hub_id:
-        return area.distance_zone
-    same = db.execute(
-        select(DeliveryArea).where(DeliveryArea.hub_id == hub_id, DeliveryArea.name == area.name)
-    ).scalar_one_or_none()
-    return same.distance_zone if same else None
+def _pickup_courier(db: Session, order: Order) -> Courier | None:
+    """The courier the seller took the order to (its pickup point)."""
+    shipment = db.execute(select(Shipment).where(Shipment.order_id == order.id)).scalar_one_or_none()
+    return db.get(Courier, shipment.courier_id) if shipment and shipment.courier_id else None
 
 
 def _refreight(db: Session, order: Order) -> None:
-    """Work out again the freight of the order's collection centre within its checkout.
-    Orders of one checkout share buyer, creation time and delivery area; the centre's freight
-    sits on one of them (see place_orders in main.py)."""
+    """Work out again the freight of the order's pickup point within its checkout.
+    Orders of one checkout share buyer, creation time and delivery area; the point's freight
+    sits on one of them (see _place_orders in main.py)."""
     if order.delivery_area_id is None:
         return  # old flat fee: per parcel, not per kilo
     area = db.get(DeliveryArea, order.delivery_area_id)
-    hub_id = _hub_of(db, order)
-    zone = _zone(db, area, hub_id) if area else None
+    courier = _pickup_courier(db, order)
+    zone = delivery_zone(courier.region or "", area) if area and courier else None
     if zone is None:
         return
     group = [
@@ -74,7 +64,7 @@ def _refreight(db: Session, order: Order) -> None:
                 Order.status != OrderStatus.CANCELLED,
             ).order_by(Order.id)
         ).scalars()
-        if _hub_of(db, o) == hub_id
+        if (c := _pickup_courier(db, o)) is not None and c.id == courier.id
     ]
     kg = sum((o.quantity_kg for o in group), Decimal("0"))
     carrier = next((o for o in group if o.shipping_amount > 0), group[0])

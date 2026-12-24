@@ -38,11 +38,12 @@ type Quote = { shipping: number; fee: number; minFreight: number | null };
 // The last area picked, so the buyer doesn't pick it every time (decision 24/12).
 const AREA_KEY = "deliveryAreaId";
 
-/** Lots from the same farmer travel together: one parcel, one shipping fee. */
+/** Lots from the same farm travel together: the seller takes them to the courier of the
+ * farm's area as one parcel (decision 24/12). */
 function groupIntoParcels(items: CartItem[]): Parcel[] {
   const parcels = new Map<string, Parcel>();
   for (const item of items) {
-    const key = item.farmerId ? `farmer-${item.farmerId}` : `farm-${item.farmId}`;
+    const key = `farm-${item.farmId}`;
     const parcel = parcels.get(key) ?? { key, farmNames: [], items: [] };
     const farmName = item.farmName ?? "";
     if (farmName && !parcel.farmNames.includes(farmName)) parcel.farmNames.push(farmName);
@@ -95,14 +96,13 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
   const hasProblems = items.some((item) => problemFor(item) !== null);
   const productsTotal = items.reduce((sum, item) => sum + item.quantityKg * item.pricePerKg, 0);
 
-  // Delivery area, picked in the cart: only the areas the cart's collection centre serves.
+  // Delivery area, picked in the cart; the freight runs from each seller's area to it.
   const [areas, setAreas] = useState<DeliveryArea[]>([]);
   const [areaId, setAreaId] = useState<number | null>(null);
   const [savedAreaId, setSavedAreaId] = useState<number | null | undefined>(undefined);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoting, setQuoting] = useState(false);
-  const batchKey = items.map((item) => item.batchId).sort((a, b) => a - b).join(",");
   const linesKey = items.map((item) => `${item.batchId}:${item.quantityKg}`).join(",");
 
   useEffect(() => {
@@ -112,10 +112,10 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!batchKey || savedAreaId === undefined) return;
+    if (savedAreaId === undefined) return;
     let active = true;
     api
-      .getDeliveryAreas(batchKey.split(",").map(Number))
+      .getDeliveryAreas()
       .then((list) => {
         if (!active) return;
         setAreas(list);
@@ -128,7 +128,7 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
     return () => {
       active = false;
     };
-  }, [batchKey, savedAreaId]);
+  }, [savedAreaId]);
 
   const pickArea = (value: string) => {
     const id = Number(value);

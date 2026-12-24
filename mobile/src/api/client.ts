@@ -46,9 +46,7 @@ export interface ProductStandard {
 
 export interface DeliveryArea {
   id: number;
-  hub_id: number;
   name: string;
-  distance_zone: string;
 }
 
 export const API_BASE_URL = "http://192.168.1.85:8000";
@@ -201,10 +199,8 @@ export const api = {
   },
 
   /** The areas a buyer can pick; the freight zone comes from the area. */
-  /** With the cart's lots: only the areas their collection centre serves. */
-  getDeliveryAreas(batchIds: number[] = []) {
-    const query = batchIds.map((id) => `batch_ids=${id}`).join("&");
-    return request<DeliveryArea[]>(`/delivery-areas${query ? `?${query}` : ""}`);
+  getDeliveryAreas() {
+    return request<DeliveryArea[]>("/delivery-areas");
   },
 
   /** Buy directly from a harvest. The purchase is final. */

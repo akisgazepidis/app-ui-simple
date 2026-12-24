@@ -19,8 +19,8 @@ from datetime import datetime, timedelta, timezone
 
 from app.harvest_seasons import assign_lot, season_for
 from app.default_prices import all_default_prices
-from app.shipping import get_area, min_freight, tiered_freight
-from app.geo import get_float_setting, nearest_hub_within_radius
+from app.shipping import delivery_zone, get_area, min_freight, tiered_freight
+from app.geo import get_float_setting
 from app.hidden_products import is_hidden_product
 from app.product_standards import CLASSES, LEGACY_GRADE, STANDARDS, standard_for
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
@@ -629,15 +629,6 @@ def _refuse_hidden_product(name: str) -> None:
         raise HTTPException(status_code=400, detail="This product is not available yet")
 
 
-def _assign_hub(db: Session, farm: Farm) -> None:
-    """With a location, link the farm to the nearest hub within the radius (None if too far)."""
-    if farm.latitude is None or farm.longitude is None:
-        farm.hub_id = None
-        return
-    hub = nearest_hub_within_radius(db, farm.latitude, farm.longitude)
-    farm.hub_id = hub.id if hub else None
-
-
 @app.post("/farms", response_model=FarmResponse, status_code=status.HTTP_201_CREATED)
 def create_farm(
     payload: FarmCreate,
@@ -645,7 +636,6 @@ def create_farm(
     current_user: User = Depends(get_current_user),
 ):
     farm = Farm(owner_id=current_user.id, **payload.model_dump())
-    _assign_hub(db, farm)
     db.add(farm)
 
     # Η επιτυχής δημιουργία της πρώτης φάρμας ενεργοποιεί τις farmer δυνατότητες.
@@ -672,8 +662,13 @@ def _farm_for_new_harvest(db: Session, user: User, farm_id: int, product_name: s
     if not farm or farm.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Farm not found or not owned by user")
     _refuse_hidden_product(product_name)
-    if farm.latitude is not None and farm.hub_id is None:
-        raise HTTPException(status_code=400, detail="Farm is outside the collection centre radius")
+    if _courier_for_farm(db, farm) is None:
+        # Decision 24/12: the seller takes each order to the courier of the farm's area.
+        raise HTTPException(
+            status_code=400,
+            detail=f"Δεν υπάρχει ακόμα μεταφορέας για την περιοχή «{farm.region}», "
+                   f"άρα δεν μπορείς να βάλεις σοδειά εκεί προς το παρόν.",
+        )
     return farm
 
 
@@ -973,51 +968,19 @@ def money(val: Decimal) -> Decimal:
 
 
 @app.get("/delivery-areas")
-def list_delivery_areas(
-    hub_id: int | None = None,
-    batch_ids: list[int] | None = Query(default=None),
-    db: Session = Depends(get_db),
-):
-    """The areas a buyer can pick (zone is shown for transparency; prices come from /pricing).
-    With batch_ids (the cart): only the areas every collection centre of the cart serves."""
-    stmt = select(DeliveryArea).order_by(DeliveryArea.id)
-    if hub_id is not None:
-        stmt = stmt.where(DeliveryArea.hub_id == hub_id)
-    areas = list(db.execute(stmt).scalars())
-    if batch_ids:
-        hubs = {
-            hub
-            for hub in db.execute(
-                select(Farm.hub_id).join(HarvestBatch, HarvestBatch.farm_id == Farm.id)
-                .where(HarvestBatch.id.in_(batch_ids))
-            ).scalars()
-            if hub is not None
-        }
-        if hubs:
-            names_by_hub = {
-                hub: {a.name for a in areas if a.hub_id == hub} for hub in hubs
-            }
-            served = set.intersection(*names_by_hub.values())
-            first_hub = min(hubs)
-            areas = [a for a in areas if a.hub_id == first_hub and a.name in served]
+def list_delivery_areas(db: Session = Depends(get_db)):
+    """The areas a buyer can pick; the freight comes from /pricing/quote with the cart."""
     return [
-        {"id": a.id, "hub_id": a.hub_id, "name": a.name, "distance_zone": a.distance_zone}
-        for a in areas
+        {"id": a.id, "name": a.name}
+        for a in db.execute(select(DeliveryArea).order_by(DeliveryArea.id)).scalars()
     ]
 
 
 @app.get("/pricing", response_model=PricingResponse)
-def get_pricing(area_id: int | None = None, kg: Decimal | None = None, db: Session = Depends(get_db)):
-    """Fees the app shows before a purchase (same values the order will use).
-    With area_id and kg, shipping is the tiered per-kg freight for that area."""
-    shipping = DEFAULT_SHIPPING_AMOUNT
-    if area_id is not None and kg is not None:
-        area = get_area(db, area_id)
-        if area is None:
-            raise HTTPException(status_code=404, detail="Unknown delivery area")
-        shipping = tiered_freight(db, area.distance_zone, kg)
+def get_pricing(db: Session = Depends(get_db)):
+    """The fee and the lowest freight per pickup point; the cart's freight is /pricing/quote."""
     return PricingResponse(
-        shipping_amount=money(shipping),
+        shipping_amount=money(Decimal("0")),
         commission_amount=money(DEFAULT_COMMISSION_AMOUNT),
         min_freight_amount=min_freight(db),
     )
@@ -1025,8 +988,8 @@ def get_pricing(area_id: int | None = None, kg: Decimal | None = None, db: Sessi
 
 @app.post("/pricing/quote", response_model=PricingResponse)
 def quote_pricing(payload: ShippingQuoteRequest, db: Session = Depends(get_db)):
-    """What the cart's purchase will charge for the picked area: freight per collection centre
-    (same function as the purchase) and the fee per parcel (one per farmer)."""
+    """What the cart's purchase will charge for the picked area: freight per pickup point
+    (same function as the purchase) and the fee per parcel (one per farm)."""
     ids = [line.batch_id for line in payload.items]
     found = {
         batch.id: (batch, farm)
@@ -1043,10 +1006,10 @@ def quote_pricing(payload: ShippingQuoteRequest, db: Session = Depends(get_db)):
     lines = [_Line(line.batch_id, line.quantity_kg) for line in payload.items]
     # The cart shows the same limits the purchase checks (30 kg per centre, 5 t at most).
     _check_order_limits(db, lines, found, fail)
-    hub_freight, _area = _freight_by_hub(db, lines, found, payload.area_id, fail)
-    parcels = len({found[line.batch_id][1].owner_id for line in lines})
+    point_freight, _area = _freight_by_point(db, lines, found, payload.area_id, fail)
+    parcels = len({found[line.batch_id][1].id for line in lines})
     return PricingResponse(
-        shipping_amount=money(sum(hub_freight.values(), Decimal("0"))),
+        shipping_amount=money(sum(point_freight.values(), Decimal("0"))),
         commission_amount=money(DEFAULT_COMMISSION_AMOUNT * parcels),
         min_freight_amount=min_freight(db),
     )
@@ -1088,56 +1051,72 @@ def _courier_for_farm(db: Session, farm: Farm) -> int | None:
     ).scalar_one_or_none()
 
 
-def _check_order_limits(db: Session, lines, found, fail) -> None:
-    """Phase 1 limits from app_settings (assumptions): at least 30 kg per collection centre,
-    all products together (a single product may be less), and at most 5 t per order.
-    The 100 kg minimum above 500 km waits for the delivery area (commit 7)."""
-    min_kg = Decimal(str(get_float_setting(db, "min_order_kg_per_hub", 30.0)))
-    max_kg = Decimal(str(get_float_setting(db, "max_order_kg", 5000.0)))
-    per_hub: dict[int | None, Decimal] = {}
+def _pickup_points(db: Session, lines, found, fail) -> dict[int, Courier]:
+    """Decision 24/12 (phase 1): the seller takes the order to the courier of the farm's area,
+    who carries it on. Returns {farm id: courier}; a farm with no courier cannot sell."""
+    points: dict[int, Courier] = {}
+    for line in lines:
+        batch, farm = found[line.batch_id]
+        if farm.id in points:
+            continue
+        courier_id = _courier_for_farm(db, farm)
+        if courier_id is None:
+            fail(400, batch, f"Δεν υπάρχει ακόμα μεταφορέας για την περιοχή «{farm.region}» "
+                             f"του παραγωγού, άρα δεν μπορεί να σταλεί.")
+        points[farm.id] = db.get(Courier, courier_id)
+    return points
+
+
+def _kg_by_point(db: Session, lines, found, fail) -> dict[int, tuple[Courier, Decimal]]:
+    points = _pickup_points(db, lines, found, fail)
+    result: dict[int, tuple[Courier, Decimal]] = {}
     for line in lines:
         _, farm = found[line.batch_id]
-        per_hub[farm.hub_id] = per_hub.get(farm.hub_id, Decimal("0")) + line.quantity_kg
-    for total in per_hub.values():
+        courier = points[farm.id]
+        _, kg = result.get(courier.id, (courier, Decimal("0")))
+        result[courier.id] = (courier, kg + line.quantity_kg)
+    return result
+
+
+def _check_order_limits(db: Session, lines, found, fail) -> None:
+    """Phase 1 limits from app_settings (assumptions): at least 30 kg per pickup point (the courier
+    the sellers take the orders to), all products together (a single product may be less), and at
+    most 5 t per order. The 100 kg minimum for zone C is checked with the delivery area."""
+    min_kg = Decimal(str(get_float_setting(db, "min_order_kg_per_hub", 30.0)))
+    max_kg = Decimal(str(get_float_setting(db, "max_order_kg", 5000.0)))
+    per_point = _kg_by_point(db, lines, found, fail)
+    for _courier, total in per_point.values():
         if total < min_kg:
-            fail(400, None, f"Η ελάχιστη παραγγελία είναι {min_kg.normalize():f} kg ανά κέντρο συλλογής, "
-                            f"όλα τα προϊόντα μαζί.")
-    if sum(per_hub.values()) > max_kg:
+            fail(400, None, f"Η ελάχιστη παραγγελία είναι {min_kg.normalize():f} kg ανά σημείο αποστολής "
+                            f"(τον μεταφορέα της περιοχής του παραγωγού), όλα τα προϊόντα μαζί.")
+    if sum(kg for _, kg in per_point.values()) > max_kg:
         fail(400, None, f"Η μέγιστη παραγγελία είναι {max_kg.normalize():f} kg.")
 
 
-def _freight_by_hub(db: Session, lines, found, area_id: int | None, fail):
-    """With a delivery area: tiered freight per collection centre, plus the 100 kg minimum for zone C.
-    Returns ({hub_id: freight}, area), or ({}, None) when the old flat fee applies.
-    The checkout's quote (/pricing/quote) uses the same function, so it shows what is charged."""
+def _freight_by_point(db: Session, lines, found, area_id: int | None, fail):
+    """With a delivery area: tiered freight per pickup point, from the courier's area to the delivery
+    area, plus the 100 kg minimum for zone C. Returns ({courier id: freight}, area), or ({}, None)
+    when the old flat fee applies. The cart's quote (/pricing/quote) uses the same function."""
     if area_id is None:
         return {}, None
     area = get_area(db, area_id)
     if area is None:
         fail(400, None, "Η περιοχή παράδοσης δεν υπάρχει.")
-    kg_by_hub: dict[int | None, Decimal] = {}
-    for line in lines:
-        _, farm = found[line.batch_id]
-        kg_by_hub[farm.hub_id] = kg_by_hub.get(farm.hub_id, Decimal("0")) + line.quantity_kg
     far_min = Decimal(str(get_float_setting(db, "min_order_kg_far", 100.0)))
-    result: dict[int | None, Decimal] = {}
-    for hub_id, kg in kg_by_hub.items():
-        if hub_id is None or area.hub_id == hub_id:
-            # A farm with no collection centre yet (old data) is charged by the zone of the picked area.
-            hub_area = area
-        else:
-            hub_area = db.execute(
-                select(DeliveryArea).where(DeliveryArea.hub_id == hub_id, DeliveryArea.name == area.name)
-            ).scalar_one_or_none()
-        if hub_area is None:
-            fail(400, None, "Αυτή η περιοχή δεν εξυπηρετείται από το κέντρο συλλογής των προϊόντων.")
-        if hub_area.distance_zone == "C" and kg < far_min:
-            fail(400, None, f"Για αυτή την περιοχή το ελάχιστο είναι {far_min.normalize():f} kg ανά κέντρο συλλογής.")
+    result: dict[int, Decimal] = {}
+    for courier_id, (courier, kg) in _kg_by_point(db, lines, found, fail).items():
+        origin = courier.region or ""
+        zone = delivery_zone(origin, area)
+        if zone is None:
+            fail(400, None, f"Δεν μπορούμε ακόμα να υπολογίσουμε μεταφορικά από «{origin}» προς «{area.name}».")
+        if zone == "C" and kg < far_min:
+            fail(400, None, f"Από «{origin}» προς «{area.name}» το ελάχιστο είναι "
+                            f"{far_min.normalize():f} kg ανά σημείο αποστολής.")
         try:
-            result[hub_id] = tiered_freight(db, hub_area.distance_zone, kg)
+            result[courier_id] = tiered_freight(db, zone, kg)
         except ValueError:
             # Plan 24/12 item 5: a zone without a rate is a clear message, not a server error.
-            fail(400, None, f"Δεν έχει οριστεί ακόμα τιμή μεταφοράς για την περιοχή «{hub_area.name}». "
+            fail(400, None, f"Δεν έχει οριστεί ακόμα τιμή μεταφοράς για την περιοχή «{area.name}». "
                             f"Διάλεξε άλλη περιοχή ή δοκίμασε αργότερα.")
     return result, area
 
@@ -1145,8 +1124,9 @@ def _freight_by_hub(db: Session, lines, found, area_id: int | None, fail):
 def _place_orders(
     db: Session, buyer: User, lines: list[_Line], delivery: DeliveryDetails, many: bool
 ) -> list[Order]:
-    """Buy every line at once, or nothing. Lots from the same farmer become one
-    parcel: one shipment code pair, and the shipping fee is charged once."""
+    """Buy every line at once, or nothing. Lots from the same farm become one parcel (one
+    shipment code pair): the seller takes it to the courier of the farm's area. Freight is
+    charged once per courier (pickup point), for all the kilos taken there."""
     if len({line.batch_id for line in lines}) != len(lines):
         raise HTTPException(status_code=400, detail="The same lot is in the cart twice")
 
@@ -1188,8 +1168,9 @@ def _place_orders(
     check_sales_cap(db, per_farmer)
 
     delivery = _clean_delivery(delivery)
-    hub_freight, area = _freight_by_hub(db, lines, found, delivery.delivery_area_id, fail)
-    freight_charged: set[int | None] = set()
+    point_freight, area = _freight_by_point(db, lines, found, delivery.delivery_area_id, fail)
+    points = _pickup_points(db, lines, found, fail)
+    freight_charged: set[int] = set()
     parcels: dict[int, tuple[str, str, int | None]] = {}
     orders: list[Order] = []
     shipments: list[tuple[Order, tuple[str, str, int | None]]] = []
@@ -1200,13 +1181,10 @@ def _place_orders(
         if batch.remaining_quantity_kg == Decimal("0.00"):
             batch.status = BatchStatus.SOLD_OUT
 
-        first_in_parcel = farm.owner_id not in parcels
+        courier = points[farm.id]
+        first_in_parcel = farm.id not in parcels
         if first_in_parcel:
-            parcels[farm.owner_id] = (
-                new_shipment_code(),
-                new_shipment_code(),
-                _courier_for_farm(db, farm),
-            )
+            parcels[farm.id] = (new_shipment_code(), new_shipment_code(), courier.id)
 
         unit_price = batch.starting_price_per_kg
         subtotal_amount = money(line.quantity_kg * unit_price)
@@ -1214,9 +1192,9 @@ def _place_orders(
         commission_amount = money(DEFAULT_COMMISSION_AMOUNT if first_in_parcel else Decimal("0"))
         if area is None:
             shipping_amount = money(DEFAULT_SHIPPING_AMOUNT if first_in_parcel else Decimal("0"))
-        elif farm.hub_id not in freight_charged:
-            freight_charged.add(farm.hub_id)
-            shipping_amount = money(hub_freight[farm.hub_id])
+        elif courier.id not in freight_charged:
+            freight_charged.add(courier.id)
+            shipping_amount = money(point_freight[courier.id])
         else:
             shipping_amount = money(Decimal("0"))
 
@@ -1242,7 +1220,7 @@ def _place_orders(
         )
         db.add(order)
         orders.append(order)
-        shipments.append((order, parcels[farm.owner_id]))
+        shipments.append((order, parcels[farm.id]))
 
     # Remember the details for the next purchase.
     buyer.phone = delivery.phone
@@ -1886,8 +1864,6 @@ def update_farm(
 
     for field, value in updates.items():
         setattr(farm, field, value)
-    if "latitude" in updates or "longitude" in updates:
-        _assign_hub(db, farm)
 
     db.commit()
     db.refresh(farm)

@@ -3,21 +3,16 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.auth import hash_password
 from app.db import SessionLocal
-from app.models import Courier, Shipment
+from app.models import Shipment
+from tests.conftest import COURIER_EMAILS, COURIER_PASSWORD
 from tests.test_shipping_zones import _buy, _farmer_in_hub, seeded  # noqa: F401 (fixture)
-
-COURIER_PASSWORD = "Courier-pass-123"
 
 
 def _courier_client(api):
-    with SessionLocal() as db:
-        db.add(Courier(email="courier@example.com", password_hash=hash_password(COURIER_PASSWORD),
-                       full_name="Courier", is_active=True))
-        db.commit()
-    r = api.c.post("/courier/login", data={"email": "courier@example.com", "password": COURIER_PASSWORD},
-                   follow_redirects=False)
+    # The farm is in Αιτωλοακαρνανία: its parcels go to that area's courier (tests/conftest.py).
+    r = api.c.post("/courier/login", data={"email": COURIER_EMAILS["Αιτωλοακαρνανία"],
+                                           "password": COURIER_PASSWORD}, follow_redirects=False)
     assert r.status_code == 303, r.text
     return api.c
 

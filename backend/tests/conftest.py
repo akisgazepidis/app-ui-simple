@@ -86,6 +86,31 @@ def _clean_tables():
         conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
 
 
+# Decision 24/12 (phase 1): a seller takes each order to the courier of the farm's area, so a farm
+# can sell only where there is one. Every test starts with a courier for the areas the tests use.
+COURIER_PASSWORD = "Courier-pass-123"
+COURIER_EMAILS = {
+    "Αιτωλοακαρνανία": "courier-aitoloakarnania@example.com",
+    "Αττική": "courier-attiki@example.com",
+}
+_COURIER_HASH: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _couriers():
+    from app.auth import hash_password
+    if not _COURIER_HASH:
+        _COURIER_HASH.append(hash_password(COURIER_PASSWORD))
+    with engine.begin() as conn:
+        for region, email in COURIER_EMAILS.items():
+            conn.execute(text(
+                "INSERT INTO couriers(email, password_hash, full_name, region, address, is_active) "
+                "VALUES (:e, :p, :n, :r, :a, true)"
+            ), {"e": email, "p": _COURIER_HASH[0], "n": f"Μεταφορέας {region}", "r": region,
+                "a": f"Αποθήκη {region}"})
+    yield
+
+
 @pytest.fixture()
 def client():
     # No `with`: the startup job that completes orders in the background is not started.

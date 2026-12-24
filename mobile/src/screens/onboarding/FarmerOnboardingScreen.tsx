@@ -8,7 +8,6 @@ import {
   View,
 } from "react-native";
 import { Text, TextInput } from "../../components/FixedText";
-import * as Location from "expo-location";
 import { api } from "../../api/client";
 import { useLanguage } from "../../i18n/LanguageContext";
 import {
@@ -97,9 +96,6 @@ export default function FarmerOnboardingScreen({
   };
   const [savedFarmsCount, setSavedFarmsCount] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [latitude, setLatitude] = useState("");
-  const [longitude, setLongitude] = useState("");
-  const [locating, setLocating] = useState(false);
   const [region, setRegion] = useState<GreekRegionalUnit | "">(() => getGreekRegionalUnit(user.region));
   const [municipality, setMunicipality] = useState("");
 
@@ -162,19 +158,7 @@ export default function FarmerOnboardingScreen({
       throw new Error(t("areaInvalid"));
     }
 
-    const parsedLat = latitude.trim() ? Number(latitude.replace(",", ".")) : undefined;
-    const parsedLng = longitude.trim() ? Number(longitude.replace(",", ".")) : undefined;
-    if (
-      (parsedLat !== undefined && !(parsedLat >= -90 && parsedLat <= 90)) ||
-      (parsedLng !== undefined && !(parsedLng >= -180 && parsedLng <= 180)) ||
-      (parsedLat === undefined) !== (parsedLng === undefined)
-    ) {
-      throw new Error(t("farmLocationInvalid"));
-    }
-
     const createdFarm = await api.createFarm({
-      latitude: parsedLat,
-      longitude: parsedLng,
       name: cleanName,
       region: cleanRegion,
       municipality: municipality || undefined,
@@ -342,49 +326,6 @@ export default function FarmerOnboardingScreen({
             </Text>
           </View>
         ) : null}
-
-        <View style={styles.field}>
-          <View style={styles.labelRow}>
-            <Ionicons name="navigate-outline" size={16} color={uiTheme.colors.primary} />
-            <Text style={styles.label}>{t("farmLocationLabel")}</Text>
-          </View>
-          <Text style={styles.label}>{t("farmLocationHint")}</Text>
-          <TextInput
-            style={styles.input}
-            placeholder={t("farmLatitude")}
-            placeholderTextColor="#9ca3af"
-            keyboardType="numbers-and-punctuation"
-            value={latitude}
-            onChangeText={setLatitude}
-          />
-          <TextInput
-            style={styles.input}
-            placeholder={t("farmLongitude")}
-            placeholderTextColor="#9ca3af"
-            keyboardType="numbers-and-punctuation"
-            value={longitude}
-            onChangeText={setLongitude}
-          />
-          <Pressable
-            disabled={locating}
-            onPress={async () => {
-              setLocating(true);
-              try {
-                const permission = await Location.requestForegroundPermissionsAsync();
-                if (!permission.granted) return;
-                const position = await Location.getCurrentPositionAsync({});
-                setLatitude(position.coords.latitude.toFixed(5));
-                setLongitude(position.coords.longitude.toFixed(5));
-              } catch {
-                // The farmer can type the position by hand.
-              } finally {
-                setLocating(false);
-              }
-            }}
-          >
-            <Text style={styles.label}>{t("farmLocationUseGps")}</Text>
-          </Pressable>
-        </View>
 
         <View style={styles.field} onLayout={trackField("name")}>
           <View style={styles.labelRow}>
