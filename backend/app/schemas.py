@@ -328,6 +328,8 @@ class PricingResponse(BaseModel):
 
     shipping_amount: Decimal
     commission_amount: Decimal
+    # Lowest freight per collection centre; the app shows it in the checkout.
+    min_freight_amount: Decimal = Decimal("0")
 
 
 class FarmUpdate(BaseModel):

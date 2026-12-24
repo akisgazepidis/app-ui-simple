@@ -18,7 +18,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from app.harvest_seasons import assign_lot, season_for
-from app.shipping import get_area, tiered_freight
+from app.shipping import get_area, min_freight, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
 from app.hidden_products import is_hidden_product
 from app.product_standards import CLASSES, LEGACY_GRADE, STANDARDS, standard_for
@@ -903,6 +903,7 @@ def get_pricing(area_id: int | None = None, kg: Decimal | None = None, db: Sessi
     return PricingResponse(
         shipping_amount=money(shipping),
         commission_amount=money(DEFAULT_COMMISSION_AMOUNT),
+        min_freight_amount=min_freight(db),
     )
 
 

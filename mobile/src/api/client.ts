@@ -173,7 +173,7 @@ export const api = {
   getPricing(areaId?: number, kg?: number) {
     const query =
       areaId != null && kg != null ? `?area_id=${areaId}&kg=${kg}` : "";
-    return request<{ shipping_amount: string; commission_amount: string }>(
+    return request<{ shipping_amount: string; commission_amount: string; min_freight_amount?: string }>(
       `/pricing${query}`
     );
   },

@@ -78,3 +78,14 @@ def test_farm_without_a_hub_is_charged_by_the_zone_of_the_area(api, seeded):
     r = _buy(api, buyer, b, "100.00", 1)
     assert r.status_code == 201, r.text
     assert Decimal(r.json()["shipping_amount"]) == Decimal("35.00")
+
+
+def test_small_orders_pay_the_minimum_freight_of_15(api, seeded):
+    # 30 kg in zone B is 30 × 0.35 = €10.50, below the €15 minimum per collection centre.
+    r = api.c.get("/pricing", params={"area_id": 1, "kg": "30"})
+    assert Decimal(r.json()["shipping_amount"]) == Decimal("15.00")
+    assert Decimal(r.json()["min_freight_amount"]) == Decimal("15.00")
+    batch = _farmer_in_hub(api)
+    r = _buy(api, api.user("buyer"), batch, "30.00", 1)
+    assert r.status_code == 201, r.text
+    assert Decimal(r.json()["shipping_amount"]) == Decimal("15.00")

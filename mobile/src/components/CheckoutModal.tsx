@@ -66,6 +66,8 @@ export default function CheckoutModal({
   const [areas, setAreas] = useState<DeliveryArea[]>([]);
   const [areaId, setAreaId] = useState<number | null>(null);
   const [areaShipping, setAreaShipping] = useState<number | null>(null);
+  // Lowest freight per collection centre (decision 24/12), shown under the price summary.
+  const [minFreight, setMinFreight] = useState<number | null>(null);
 
   useEffect(() => {
     if (!item) return;
@@ -83,7 +85,11 @@ export default function CheckoutModal({
     let active = true;
     api
       .getPricing(areaId, item.quantityKg)
-      .then((data) => active && setAreaShipping(Number(data.shipping_amount)))
+      .then((data) => {
+        if (!active) return;
+        setAreaShipping(Number(data.shipping_amount));
+        setMinFreight(data.min_freight_amount ? Number(data.min_freight_amount) : null);
+      })
       .catch(() => active && setAreaShipping(null));
     return () => {
       active = false;
@@ -205,6 +211,11 @@ export default function CheckoutModal({
                   pricing={shownPricing}
                   parcels={shownParcels}
                 />
+                {perArea && minFreight ? (
+                  <Text style={styles.muted}>
+                    {t("minFreightNote").replace("{amount}", minFreight.toFixed(2))}
+                  </Text>
+                ) : null}
               </View>
             </View>
 
