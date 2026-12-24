@@ -1,8 +1,10 @@
 """Weighing at pickup (plan 24/12, commit 5).
 
 The courier taps «Το βάρος συμφωνεί» or enters the kilos they weighed, per order in the parcel.
-- Up to `weight_tolerance_pct` (2%) less, or any amount more: nothing changes.
-- Further below: the order drops to the weighed kilos; its subtotal, the freight of its
+- Up to `weight_tolerance_pct` (1%) less or more: nothing changes.
+- More beyond that: the courier takes the extra kilos out and hands them back to the seller,
+  who is told; the order does not change.
+- Less beyond that: the order drops to the weighed kilos; its subtotal, the freight of its
   collection centre in the same checkout and the totals are worked out again, and buyer and
   seller are told. The missing kilos do not return to stock: they were never brought.
 """
@@ -25,7 +27,7 @@ def _money(value: Decimal) -> Decimal:
 
 
 def tolerance(db: Session) -> Decimal:
-    return Decimal(str(get_float_setting(db, "weight_tolerance_pct", 2.0))) / Decimal("100")
+    return Decimal(str(get_float_setting(db, "weight_tolerance_pct", 1.0))) / Decimal("100")
 
 
 @dataclass
@@ -80,6 +82,13 @@ def _refreight(db: Session, order: Order) -> None:
     carrier.total_amount = _money(carrier.subtotal_amount + carrier.commission_amount + carrier.shipping_amount)
 
 
+def excess(db: Session, order: Order, weighed_kg: Decimal) -> Decimal | None:
+    """The kilos to hand back to the seller, when the weighing is above the order beyond the tolerance."""
+    if weighed_kg > order.quantity_kg * (Decimal("1") + tolerance(db)):
+        return _money(weighed_kg - order.quantity_kg)
+    return None
+
+
 def apply_weight(db: Session, order: Order, weighed_kg: Decimal) -> Reduction | None:
     """Record the weighed kilos of one order; lower it when it is short beyond the tolerance."""
     ordered = order.quantity_kg
@@ -112,4 +121,20 @@ def reduction_messages(db: Session, reductions: list[Reduction]) -> list[tuple[i
         messages.append((r.order.buyer_id, "Αλλαγή μετά τη ζύγιση", body, data))
         if batch.farmer_id is not None:
             messages.append((batch.farmer_id, "Αλλαγή μετά τη ζύγιση", body, data))
+    return messages
+
+
+def return_messages(db: Session, returns: list[tuple[Order, Decimal, Decimal]]) -> list[tuple[int, str, str, dict]]:
+    """(user id, title, body, data) for the seller of each order whose extra kilos were handed back."""
+    messages = []
+    for order, weighed, returned in returns:
+        batch = db.get(HarvestBatch, order.batch_id)
+        if batch.farmer_id is None:
+            continue
+        body = (
+            f"{batch.product_name}: ζυγίστηκαν {_kg(weighed)} kg αντί για {_kg(order.quantity_kg)} kg. "
+            f"Ο μεταφορέας σού επέστρεψε τα {_kg(returned)} kg που περίσσευαν."
+        )
+        messages.append((batch.farmer_id, "Επιστροφή κιλών στη ζύγιση", body,
+                         {"type": "order_weighed", "order_id": order.id}))
     return messages

@@ -158,6 +158,15 @@ export default function OrderCard({
               .replace("{ordered}", String(Number(order.ordered_quantity_kg)))}
           </Text>
         </View>
+      ) : order.returned_kg != null && order.pickup_weight_kg != null ? (
+        <View style={styles.notice}>
+          <Ionicons name="scale-outline" size={18} color="#92400e" />
+          <Text style={styles.noticeText}>
+            {t("weighedReturned")
+              .replace("{weighed}", String(Number(order.pickup_weight_kg)))
+              .replace("{returned}", String(Number(order.returned_kg)))}
+          </Text>
+        </View>
       ) : order.pickup_weight_kg != null ? (
         <Text style={styles.meta}>
           {t("weighedAtPickup")}: {Number(order.pickup_weight_kg)} kg

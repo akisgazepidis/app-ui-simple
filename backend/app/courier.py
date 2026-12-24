@@ -47,7 +47,7 @@ from app.db import get_db
 from app.autocomplete import AUTO_COMPLETE_DAYS
 from app.models import Courier, Farm, HarvestBatch, Order, OrderStatus, Shipment, ShipmentStatus, User
 from app.push import notify_farmers_of_orders
-from app.weighing import apply_weight, reduction_messages, tolerance
+from app.weighing import apply_weight, excess, reduction_messages, return_messages, tolerance
 
 router = APIRouter(include_in_schema=False)
 
@@ -672,10 +672,32 @@ def _weigh_form(db: Session, pending, error: str | None = None) -> str:
   <h2>Ζύγιση</h2>
   {error_html}
   <p>Ζύγισε και επιβεβαίωσε. Αν το βάρος διαφέρει, γράψε τα κιλά που ζύγισες· κενό σημαίνει ότι συμφωνεί.
-  Έως {pct}% λιγότερα δεν αλλάζει τίποτα· λιγότερα από αυτό μειώνουν την παραγγελία.</p>
+  Έως {pct}% διαφορά δεν αλλάζει τίποτα. Λιγότερα μειώνουν την παραγγελία· περισσότερα τα βγάζεις
+  και τα επιστρέφεις στον παραγωγό.</p>
   <button class="btn" type="submit" name="mode" value="agree">Το βάρος συμφωνεί — Παρέλαβα</button>
   {fields}
   <button class="btn secondary" type="submit" name="mode" value="weighed">Παρέλαβα με αυτά τα κιλά</button>
+</form>"""
+
+
+def _return_form(db: Session, overs) -> str:
+    """Too many kilos: the courier takes the extra out, hands it back to the seller, then confirms."""
+    lines = "".join(
+        f"<li>Βγάλε <strong>{float(extra):g} kg</strong> από {_e(batch.product_name)}"
+        f"{f' · {_e(batch.variety)}' if batch.variety else ''} (ζυγίστηκαν {float(kg):g} kg, "
+        f"παραγγελία {float(order.quantity_kg):g} kg).</li>"
+        for order, batch, kg, extra in overs
+    )
+    hidden = "".join(
+        f'<input type="hidden" name="kg_{order.id}" value="{kg}">' for order, _b, kg, _x in overs
+    )
+    return f"""
+<form method="post" class="card">
+  <h2>Περισσεύουν κιλά</h2>
+  <ul>{lines}</ul>
+  <p>Δώσε τα κιλά που περισσεύουν πίσω στον παραγωγό. Η παραγγελία δεν αλλάζει.</p>
+  {hidden}
+  <button class="btn" type="submit" name="mode" value="removed">Τα επέστρεψα — Παρέλαβα</button>
 </form>"""
 
 
@@ -717,19 +739,36 @@ async def pickup(pickup_code: str, request: Request, background: BackgroundTasks
     ]
     if picked:
         form = await request.form()
+        mode = form.get("mode")
         weighed: dict[int, Decimal | None] = {}
-        if form.get("mode") == "weighed":
+        if mode in ("weighed", "removed"):
             try:
                 weighed = {order.id: _parse_kg(str(form.get(f"kg_{order.id}", ""))) for _s, order in picked}
             except ValueError:
                 db.rollback()
                 return RedirectResponse(f"/c/{quote(pickup_code)}?error=kg", status_code=303)
+        extras = {
+            order.id: extra for _s, order in picked
+            if weighed.get(order.id) is not None and (extra := excess(db, order, weighed[order.id]))
+        }
+        if extras and mode != "removed":
+            # First the extra kilos go back to the seller; then the courier confirms the pickup.
+            batches = {order.id: batch for _s, order, batch, _f in rows}
+            overs = [(order, batches[order.id], weighed[order.id], extras[order.id])
+                     for _s, order in picked if order.id in extras]
+            form_html = _return_form(db, overs)
+            db.rollback()
+            return _page("Παραλαβή αποστολής", f"<h1>Παραλαβή αποστολής</h1>{form_html}", courier)
         now = datetime.now(timezone.utc)
         reductions = []
+        returns = []
         for shipment, order in picked:
             kg = weighed.get(order.id)
             shipment.pickup_weight_kg = kg if kg is not None else order.quantity_kg
-            if kg is not None:
+            if order.id in extras:
+                shipment.returned_kg = extras[order.id]
+                returns.append((order, kg, extras[order.id]))
+            elif kg is not None:
                 reduction = apply_weight(db, order, kg)
                 if reduction:
                     reductions.append(reduction)
@@ -738,10 +777,11 @@ async def pickup(pickup_code: str, request: Request, background: BackgroundTasks
             shipment.courier_id = courier.id
             if order.status == OrderStatus.ESCROW_LOCKED:
                 order.status = OrderStatus.IN_TRANSIT
-        messages = reduction_messages(db, reductions)
+        messages = reduction_messages(db, reductions) + return_messages(db, returns)
         db.commit()
-        logger.info("Courier {} picked up shipments {} (lowered orders {})", courier.id,
-                    [s.id for s, _ in picked], [r.order.id for r in reductions])
+        logger.info("Courier {} picked up shipments {} (lowered orders {}, kilos returned {})", courier.id,
+                    [s.id for s, _ in picked], [r.order.id for r in reductions],
+                    {o.id: str(x) for o, _k, x in returns})
         if messages:
             background.add_task(notify_farmers_of_orders, messages)
     else:

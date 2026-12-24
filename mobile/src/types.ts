@@ -161,6 +161,8 @@ export interface BuyerOrder extends Order {
   /** Kilos weighed at pickup; ordered_quantity_kg is set when the weighing lowered the order. */
   pickup_weight_kg?: number | string | null;
   ordered_quantity_kg?: number | string | null;
+  /** Extra kilos above the order that the courier handed back to the seller. */
+  returned_kg?: number | string | null;
   farm_id: number;
   farm_name: string;
   shipment_status?: ShipmentStatus | null;

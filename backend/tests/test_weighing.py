@@ -1,4 +1,4 @@
-"""Weighing at pickup (plan 24/12, commit 5): agree, small difference, short beyond 2%."""
+"""Weighing at pickup (plan 24/12, commit 5): agree, small difference, short beyond 1%, extra kilos handed back."""
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -52,21 +52,29 @@ def test_weight_agrees(api, seeded):
     assert after["ordered_quantity_kg"] is None
 
 
-def test_up_to_2_percent_less_changes_nothing(api, seeded):
+def test_up_to_1_percent_less_changes_nothing(api, seeded):
     buyer, order = _setup(api)
     c = _courier_client(api)
     code = _pickup_code(order["id"])
-    c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "98,5"}, follow_redirects=False)
+    c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "99,2"}, follow_redirects=False)
     after = _order(api, buyer)
     assert Decimal(after["quantity_kg"]) == Decimal("100.00")
-    assert Decimal(after["pickup_weight_kg"]) == Decimal("98.50")
+    assert Decimal(after["pickup_weight_kg"]) == Decimal("99.20")
     assert Decimal(after["total_amount"]) == Decimal(order["total_amount"])
 
 
-def test_short_beyond_2_percent_lowers_the_order_and_freight(api, seeded):
+def test_short_beyond_1_percent_lowers_the_order_and_freight(api, seeded):
     buyer, order = _setup(api)
     # 100 kg × €1 + freight 100 × 0.35 = €35 → €135
     assert Decimal(order["total_amount"]) == Decimal("135.00")
+    c = _courier_client(api)
+    code = _pickup_code(order["id"])
+    c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "98,5"}, follow_redirects=False)
+    assert Decimal(_order(api, buyer)["quantity_kg"]) == Decimal("98.50")
+
+
+def test_90_of_100_kg_lowers_the_order_and_freight(api, seeded):
+    buyer, order = _setup(api)
     c = _courier_client(api)
     code = _pickup_code(order["id"])
     c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "90"}, follow_redirects=False)
@@ -80,14 +88,34 @@ def test_short_beyond_2_percent_lowers_the_order_and_freight(api, seeded):
     assert after["status"] == "IN_TRANSIT"
 
 
-def test_more_kilos_change_nothing_and_bad_input_is_refused(api, seeded):
+def test_bad_input_is_refused_and_1_percent_more_changes_nothing(api, seeded):
     buyer, order = _setup(api)
     c = _courier_client(api)
     code = _pickup_code(order["id"])
     r = c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "abc"}, follow_redirects=False)
     assert "error=kg" in r.headers["location"]
     assert _order(api, buyer)["status"] == "ESCROW_LOCKED"
-    c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "105"}, follow_redirects=False)
+    c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "100,8"}, follow_redirects=False)
     after = _order(api, buyer)
+    assert after["status"] == "IN_TRANSIT"
+    assert Decimal(after["pickup_weight_kg"]) == Decimal("100.80")
+    assert after["returned_kg"] is None
+
+
+def test_extra_kilos_are_handed_back_to_the_seller(api, seeded):
+    buyer, order = _setup(api)
+    c = _courier_client(api)
+    code = _pickup_code(order["id"])
+    # 105 kg: the courier is first told to take 5 kg out; nothing is picked up yet.
+    r = c.post(f"/c/{code}", data={"mode": "weighed", f"kg_{order['id']}": "105"}, follow_redirects=False)
+    assert r.status_code == 200
+    assert "5 kg" in r.text and "Τα επέστρεψα" in r.text
+    assert _order(api, buyer)["status"] == "ESCROW_LOCKED"
+    # Then they confirm.
+    c.post(f"/c/{code}", data={"mode": "removed", f"kg_{order['id']}": "105"}, follow_redirects=False)
+    after = _order(api, buyer)
+    assert after["status"] == "IN_TRANSIT"
     assert Decimal(after["quantity_kg"]) == Decimal("100.00")
+    assert Decimal(after["total_amount"]) == Decimal("135.00")
     assert Decimal(after["pickup_weight_kg"]) == Decimal("105.00")
+    assert Decimal(after["returned_kg"]) == Decimal("5.00")

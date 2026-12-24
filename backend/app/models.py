@@ -427,6 +427,8 @@ class Shipment(Base):
     dropoff_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Kilos the courier weighed at pickup (equal to the order when they tapped «Το βάρος συμφωνεί»).
     pickup_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    # Extra kilos above the order that the courier took out and handed back to the seller.
+    returned_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     delivery_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

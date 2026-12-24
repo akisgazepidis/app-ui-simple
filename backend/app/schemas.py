@@ -402,6 +402,7 @@ class OrderListItem(OrderResponse):
     # Weighing at pickup: the kilos weighed, and what was ordered when the weighing lowered it.
     pickup_weight_kg: Decimal | None = None
     ordered_quantity_kg: Decimal | None = None
+    returned_kg: Decimal | None = None
     farm_id: int
     farm_name: str
     shipment_status: ShipmentStatus | None = None
