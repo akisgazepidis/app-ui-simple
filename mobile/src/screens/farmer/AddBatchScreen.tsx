@@ -27,6 +27,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Product } from "../../types";
 import { uiTheme } from "../../theme/uiTheme";
 import { useHeaderHeight } from "@react-navigation/elements";
+import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface AddBatchScreenProps {
@@ -138,12 +139,23 @@ export default function AddBatchScreen({
   );
   const [submitting, setSubmitting] = useState(false);
   // New harvest: one row per category of the sorting, each with its own kilos and price.
-  const [categories, setCategories] = useState<CategoryDraft[]>([newCategory()]);
+  const [categories, setCategories] = useState<CategoryDraft[]>(() => [newCategory()]);
+  // Only one category is open at a time; the others fold into a one-line summary.
+  const [openKey, setOpenKey] = useState<number | null>(() => categories[0]?.key ?? null);
+  const addCategory = () => {
+    const next = newCategory();
+    setCategories((rows) => [...rows, next]);
+    setOpenKey(next.key);
+  };
 
   const updateCategory = (key: number, change: Partial<CategoryDraft>) =>
     setCategories((rows) => rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
-  const removeCategory = (key: number) =>
-    setCategories((rows) => (rows.length > 1 ? rows.filter((row) => row.key !== key) : rows));
+  const removeCategory = (key: number) => {
+    if (categories.length <= 1) return;
+    const left = categories.filter((row) => row.key !== key);
+    setCategories(left);
+    if (openKey === key) setOpenKey(left[left.length - 1].key);
+  };
   const harvestTotalKg = categories.reduce((sum, row) => sum + (Number(row.kg) || 0), 0);
   const harvestTotalValue = categories.reduce(
     (sum, row) => sum + (Number(row.kg) || 0) * (Number(row.price) || 0),
@@ -193,18 +205,22 @@ export default function AddBatchScreen({
     for (const [index, row] of categories.entries()) {
       const prefix = `${t("categoryTitle")} ${index + 1}: `;
       if (!row.quality) {
+        setOpenKey(row.key);
         Alert.alert(t("error"), prefix + t("qualityRequired"));
         return;
       }
       if ((standard?.size_ranges.length ?? 0) > 0 && !row.size) {
+        setOpenKey(row.key);
         Alert.alert(t("error"), prefix + t("sizeRequired"));
         return;
       }
       if (!(Number(row.kg) > 0)) {
+        setOpenKey(row.key);
         Alert.alert(t("error"), prefix + t("invalidQuantity"));
         return;
       }
       if (!(Number(row.price) > 0)) {
+        setOpenKey(row.key);
         Alert.alert(t("error"), prefix + t("invalidStartingPrice"));
         return;
       }
@@ -422,20 +438,37 @@ export default function AddBatchScreen({
           const options: string[] = classBased ? standard!.classes : QUALITY_GRADES;
           const qualityName = (option: string) =>
             classBased ? t(CLASS_KEYS[option] ?? "qualityClassLabel") : `${t("quality")} ${qualityLabel(option)}`;
-          const sizeName = row.size === MIXED_SIZES ? t("mixedSizes") : row.size;
+          const sizeName = row.size === MIXED_SIZES ? t("mixedSizes") : sizeInline(row.size, t);
+          const open = openKey === row.key;
+          const summary =
+            Number(row.kg) > 0 || Number(row.price) > 0
+              ? `${row.kg || "—"} kg · ${row.price ? `€${Number(row.price).toFixed(2)}/kg` : "—"}`
+              : t("categoryIncomplete");
           const title = row.quality
             ? [qualityName(row.quality), sizeName].filter(Boolean).join(" · ")
             : t("categoryNew");
           return (
-            <View key={row.key} style={styles.categoryBlock}>
-              <View style={styles.categoryHeader}>
+            <View key={row.key} style={[styles.categoryCard, open && styles.categoryCardOpen]}>
+              <Pressable
+                style={styles.categoryHeader}
+                onPress={() => setOpenKey(open ? null : row.key)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+              >
                 <View style={styles.categoryBadge}>
                   <Text style={styles.categoryBadgeText}>{index + 1}</Text>
                 </View>
-                <Text style={styles.categoryTitle} numberOfLines={1}>
-                  {title}
-                </Text>
-                {categories.length > 1 ? (
+                <View style={styles.categoryHeaderText}>
+                  <Text style={styles.categoryTitle} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  {!open ? (
+                    <Text style={styles.categorySummary} numberOfLines={1}>
+                      {summary}
+                    </Text>
+                  ) : null}
+                </View>
+                {open && categories.length > 1 ? (
                   <Pressable
                     onPress={() => removeCategory(row.key)}
                     accessibilityRole="button"
@@ -444,7 +477,15 @@ export default function AddBatchScreen({
                     <Text style={styles.removeText}>{t("removeCategory")}</Text>
                   </Pressable>
                 ) : null}
-              </View>
+                <Ionicons
+                  name={open ? "chevron-up" : "chevron-down"}
+                  size={20}
+                  color={uiTheme.colors.muted}
+                />
+              </Pressable>
+
+              {open ? (
+              <>
 
               <Text style={styles.label}>
                 {t(classBased ? "qualityClassLabel" : "qualityRequiredLabel")}
@@ -533,13 +574,15 @@ export default function AddBatchScreen({
                   />
                 </View>
               </View>
+              </>
+              ) : null}
             </View>
           );
         })}
 
         <Pressable
           style={styles.addCategoryBtn}
-          onPress={() => setCategories((rows) => [...rows, newCategory()])}
+          onPress={addCategory}
           accessibilityRole="button"
         >
           <Text style={styles.addCategoryText}>+ {t("addCategory")}</Text>
@@ -650,18 +693,29 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.text,
     marginTop: 8,
   },
-  categoryBlock: {
-    borderLeftWidth: 3,
-    borderLeftColor: uiTheme.colors.primary,
-    paddingLeft: 12,
-    paddingVertical: 4,
-    marginTop: 4,
+  categoryCard: {
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: 16,
+    backgroundColor: uiTheme.colors.background,
+    padding: 12,
     gap: 8,
+  },
+  categoryCardOpen: {
+    borderColor: uiTheme.colors.primary,
   },
   categoryHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
+  },
+  categoryHeaderText: {
+    flex: 1,
+    gap: 2,
+  },
+  categorySummary: {
+    fontSize: 13,
+    color: uiTheme.colors.muted,
   },
   categoryBadge: {
     width: 24,
@@ -677,7 +731,6 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.surface,
   },
   categoryTitle: {
-    flex: 1,
     fontSize: 15,
     fontWeight: "700",
     color: uiTheme.colors.text,
