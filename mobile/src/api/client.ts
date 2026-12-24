@@ -23,8 +23,9 @@ export interface DeliveryDetails {
   name: string;
   phone: string;
   address: string;
-  city: string;
-  postal_code: string;
+  /** Optional: the form asks only name, address and phone; the area names the city. */
+  city?: string | null;
+  postal_code?: string | null;
   notes?: string | null;
   /** The delivery area the buyer picked; it sets the freight zone. */
   delivery_area_id?: number | null;
@@ -181,15 +182,6 @@ export const api = {
     return data;
   },
 
-  /** Fees added to every order (shipping, service fee), as the server charges them. */
-  getPricing(areaId?: number, kg?: number) {
-    const query =
-      areaId != null && kg != null ? `?area_id=${areaId}&kg=${kg}` : "";
-    return request<{ shipping_amount: string; commission_amount: string; min_freight_amount?: string }>(
-      `/pricing${query}`
-    );
-  },
-
   /** What the cart's purchase will charge for this area (same calculation as the purchase). */
   quotePricing(areaId: number, items: { batch_id: number; quantity_kg: number }[]) {
     return request<{ shipping_amount: string; commission_amount: string; min_freight_amount?: string }>(
@@ -209,8 +201,10 @@ export const api = {
   },
 
   /** The areas a buyer can pick; the freight zone comes from the area. */
-  getDeliveryAreas() {
-    return request<DeliveryArea[]>("/delivery-areas");
+  /** With the cart's lots: only the areas their collection centre serves. */
+  getDeliveryAreas(batchIds: number[] = []) {
+    const query = batchIds.map((id) => `batch_ids=${id}`).join("&");
+    return request<DeliveryArea[]>(`/delivery-areas${query ? `?${query}` : ""}`);
   },
 
   /** Buy directly from a harvest. The purchase is final. */

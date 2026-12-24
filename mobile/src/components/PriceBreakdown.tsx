@@ -3,21 +3,22 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "./FixedText";
 import { useLanguage } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
-import type { Pricing } from "../hooks/usePricing";
-
 interface PriceBreakdownProps {
   productsTotal: number;
-  pricing: Pricing;
-  /** Parcels in the purchase (one per farmer); fees are charged per parcel. */
-  parcels?: number;
+  /** The server's quote for the picked area; null until an area is picked. */
+  shippingAmount: number | null;
+  commissionAmount?: number;
 }
 
 /** Products + shipping (+ fee, when there is one) = total, shown before buying. */
-export default function PriceBreakdown({ productsTotal, pricing, parcels = 1 }: PriceBreakdownProps) {
+export default function PriceBreakdown({
+  productsTotal,
+  shippingAmount,
+  commissionAmount = 0,
+}: PriceBreakdownProps) {
   const { t } = useLanguage();
-  const shipping = pricing.shippingAmount * parcels;
-  const commission = pricing.commissionAmount * parcels;
-  const total = productsTotal + shipping + commission;
+  const known = shippingAmount != null;
+  const total = productsTotal + (shippingAmount ?? 0) + commissionAmount;
 
   return (
     <View style={styles.box}>
@@ -26,42 +27,23 @@ export default function PriceBreakdown({ productsTotal, pricing, parcels = 1 }: 
         <Text style={styles.value}>{productsTotal.toFixed(2)} €</Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>
-          {t("shippingCost")}
-          {parcels > 1 ? ` (${parcels} ${t("parcelsWord")})` : ""}
+        <Text style={styles.label}>{t("shippingCost")}</Text>
+        <Text style={[styles.value, !known && styles.pending]}>
+          {known ? `${shippingAmount.toFixed(2)} €` : t("chooseDeliveryArea")}
         </Text>
-        <Text style={styles.value}>{shipping.toFixed(2)} €</Text>
       </View>
-      {commission > 0 ? (
+      {commissionAmount > 0 ? (
         <View style={styles.row}>
           <Text style={styles.label}>{t("serviceFee")}</Text>
-          <Text style={styles.value}>{commission.toFixed(2)} €</Text>
+          <Text style={styles.value}>{commissionAmount.toFixed(2)} €</Text>
         </View>
       ) : null}
       <View style={[styles.row, styles.totalRow]}>
         <Text style={styles.totalLabel}>{t("orderTotal")}</Text>
-        <Text style={styles.totalValue}>{total.toFixed(2)} €</Text>
+        <Text style={styles.totalValue}>{known ? `${total.toFixed(2)} €` : "—"}</Text>
       </View>
     </View>
   );
-}
-
-/** One-line summary for the purchase confirmation dialog. */
-export function describeTotals(
-  productsTotal: number,
-  pricing: Pricing,
-  t: (key: "productsTotal" | "shippingCost" | "serviceFee" | "orderTotal") => string
-): string {
-  const total = productsTotal + pricing.shippingAmount + pricing.commissionAmount;
-  const lines = [
-    `${t("productsTotal")}: ${productsTotal.toFixed(2)} €`,
-    `${t("shippingCost")}: ${pricing.shippingAmount.toFixed(2)} €`,
-  ];
-  if (pricing.commissionAmount > 0) {
-    lines.push(`${t("serviceFee")}: ${pricing.commissionAmount.toFixed(2)} €`);
-  }
-  lines.push(`${t("orderTotal")}: ${total.toFixed(2)} €`);
-  return lines.join("\n");
 }
 
 const styles = StyleSheet.create({
@@ -85,6 +67,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: uiTheme.colors.text,
+  },
+  pending: {
+    color: uiTheme.colors.muted,
+    fontWeight: "500",
   },
   totalRow: {
     borderTopWidth: 1,

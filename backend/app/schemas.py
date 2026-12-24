@@ -350,8 +350,9 @@ class DeliveryDetails(BaseModel):
     name: str = Field(min_length=2, max_length=255)
     phone: str = Field(min_length=6, max_length=50)
     address: str = Field(min_length=3, max_length=255)
-    city: str = Field(min_length=2, max_length=120)
-    postal_code: str = Field(min_length=3, max_length=20)
+    # Decision 24/12: the form asks only name, address and phone; the city comes from the area.
+    city: str | None = Field(default=None, max_length=120)
+    postal_code: str | None = Field(default=None, max_length=20)
     notes: str | None = Field(default=None, max_length=500)
     # The delivery area the buyer picked; sets the freight zone. Without it the old flat fee applies.
     delivery_area_id: int | None = None

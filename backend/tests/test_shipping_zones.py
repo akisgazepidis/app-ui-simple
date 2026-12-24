@@ -117,3 +117,36 @@ def test_checkout_quote_is_what_the_cart_purchase_charges(api, seeded):
     # A far area below its minimum: a clear message before the purchase.
     q = api.c.post("/pricing/quote", json={"area_id": 2, "items": items})
     assert q.status_code == 400 and "100 kg" in q.json()["detail"]
+
+
+def test_cart_areas_quote_messages_and_short_form(api, seeded):
+    """Decision 24/12: the cart picks the area. It lists only the areas the cart's collection
+    centre serves, says clearly when a zone has no rate or the cart is under the minimum,
+    and the form needs only name, address and phone (the city is the area)."""
+    batch = _farmer_in_hub(api)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO hubs(id, name, kind, region, latitude, longitude, is_active) "
+                       "VALUES (2,'Άλλο','COOPERATIVE','Αττική',37.9,23.7,true)"))
+        c.execute(text("INSERT INTO delivery_areas(id, hub_id, name, distance_zone) VALUES "
+                       "(3,2,'Λάρισα','B'),(4,1,'Πάτρα','D')"))
+
+    areas = api.c.get("/delivery-areas", params={"batch_ids": [batch["id"]]}).json()
+    assert [a["name"] for a in areas] == ["Αθήνα", "Ηράκλειο", "Πάτρα"]  # not hub 2's Λάρισα
+
+    def quote(area, kg):
+        return api.c.post("/pricing/quote", json={
+            "area_id": area, "items": [{"batch_id": batch["id"], "quantity_kg": kg}]})
+
+    q = quote(4, "100")  # zone D has no rate
+    assert q.status_code == 400 and "τιμή μεταφοράς" in q.json()["detail"] and "Πάτρα" in q.json()["detail"]
+    q = quote(1, "20")
+    assert q.status_code == 400 and "30 kg" in q.json()["detail"]
+
+    buyer = api.user("buyer")
+    short = {"name": "Εστιατόριο", "phone": "2100000000", "address": "Οδός 1", "delivery_area_id": 1}
+    r = api.c.post(f"/batches/{batch['id']}/orders", headers=api.h(buyer),
+                   json={"quantity_kg": "40", "delivery": short})
+    assert r.status_code == 201, r.text
+    with engine.begin() as c:
+        city = c.execute(text("SELECT delivery_city FROM orders WHERE id = :id"), {"id": r.json()["id"]}).scalar()
+    assert city == "Αθήνα"

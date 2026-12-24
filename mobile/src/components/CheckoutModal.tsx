@@ -10,10 +10,9 @@ import {
 } from "react-native";
 import { Text, TextInput } from "./FixedText";
 import PriceBreakdown from "./PriceBreakdown";
-import { api, type DeliveryArea, type DeliveryDetails } from "../api/client";
+import { api, type DeliveryDetails } from "../api/client";
 import { useLanguage } from "../i18n/LanguageContext";
 import { ProductIcon } from "./ProductIcon";
-import type { Pricing } from "../hooks/usePricing";
 import { KEYBOARD_SCROLL_PROPS } from "../utils/keyboard";
 import { uiTheme } from "../theme/uiTheme";
 
@@ -24,91 +23,34 @@ export interface CheckoutLine {
   quantityKg: number;
 }
 
-/** What is being bought: one lot ("Buy now") or the whole cart (`lines`). */
+/** The cart being bought, with the area and freight already picked in the cart. */
 export interface CheckoutItem {
-  productName: string;
-  variety?: string | null;
-  quantityKg: number;
   productsTotal: number;
-  /** Every product of the cart. */
   lines: CheckoutLine[];
-  /** Parcels (one per farmer); shipping is charged per parcel. */
-  parcels?: number;
+  areaId: number;
+  areaName: string;
+  shippingAmount: number;
+  commissionAmount: number;
+  /** Lowest freight per collection centre, shown under the totals. */
+  minFreight: number | null;
 }
 
 interface CheckoutModalProps {
   item: CheckoutItem | null;
-  pricing: Pricing;
   onClose: () => void;
   /** Places the order; resolve when it is done. */
   onConfirm: (delivery: DeliveryDetails) => Promise<void>;
 }
 
-const EMPTY: DeliveryDetails = {
-  name: "",
-  phone: "",
-  address: "",
-  city: "",
-  postal_code: "",
-  notes: "",
-};
+type Form = { name: string; phone: string; address: string };
+const EMPTY: Form = { name: "", phone: "", address: "" };
 
-/** Final step of a purchase: where to deliver, the totals, and "Buy". */
-export default function CheckoutModal({
-  item,
-  pricing,
-  onClose,
-  onConfirm,
-}: CheckoutModalProps) {
+/** Final step of a purchase (decision 24/12): only name, address and phone. */
+export default function CheckoutModal({ item, onClose, onConfirm }: CheckoutModalProps) {
   const { t } = useLanguage();
-  const [delivery, setDelivery] = useState<DeliveryDetails>(EMPTY);
+  const [form, setForm] = useState<Form>(EMPTY);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [areas, setAreas] = useState<DeliveryArea[]>([]);
-  const [areaId, setAreaId] = useState<number | null>(null);
-  const [areaShipping, setAreaShipping] = useState<number | null>(null);
-  const [areaFee, setAreaFee] = useState<number>(0);
-  // The server's reason when the cart cannot go to the picked area (e.g. below the minimum).
-  const [quoteError, setQuoteError] = useState<string | null>(null);
-  // Lowest freight per collection centre (decision 24/12), shown under the price summary.
-  const [minFreight, setMinFreight] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!item) return;
-    setAreaId(null);
-    setAreaShipping(null);
-    api.getDeliveryAreas().then(setAreas).catch(() => setAreas([]));
-  }, [item]);
-
-  // The server works out the whole cart for the picked area with the purchase's own
-  // calculation (freight per collection centre), so the total shown is the total charged.
-  useEffect(() => {
-    setQuoteError(null);
-    if (!item || areaId == null) {
-      setAreaShipping(null);
-      return;
-    }
-    let active = true;
-    api
-      .quotePricing(
-        areaId,
-        item.lines.map((line) => ({ batch_id: line.batchId, quantity_kg: line.quantityKg }))
-      )
-      .then((data) => {
-        if (!active) return;
-        setAreaShipping(Number(data.shipping_amount));
-        setAreaFee(Number(data.commission_amount));
-        setMinFreight(data.min_freight_amount ? Number(data.min_freight_amount) : null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setAreaShipping(null);
-        setQuoteError(err instanceof Error ? err.message : t("error"));
-      });
-    return () => {
-      active = false;
-    };
-  }, [item, areaId]);
 
   // Start from the details saved at the last purchase.
   useEffect(() => {
@@ -120,13 +62,10 @@ export default function CheckoutModal({
       .getMe()
       .then((me) => {
         if (!active) return;
-        setDelivery({
+        setForm({
           name: me.full_name ?? "",
           phone: me.phone ?? "",
           address: me.delivery_address ?? "",
-          city: me.delivery_city ?? "",
-          postal_code: me.delivery_postal_code ?? "",
-          notes: "",
         });
       })
       .catch(() => {})
@@ -136,59 +75,32 @@ export default function CheckoutModal({
     };
   }, [item]);
 
-  const set = (field: keyof DeliveryDetails) => (value: string) =>
-    setDelivery((current) => ({ ...current, [field]: value }));
+  const set = (field: keyof Form) => (value: string) =>
+    setForm((current) => ({ ...current, [field]: value }));
 
   const handleConfirm = async () => {
-    const trimmed = Object.fromEntries(
-      Object.entries(delivery).map(([key, value]) => [key, (value ?? "").trim()])
-    ) as unknown as DeliveryDetails;
-
-    if (
-      trimmed.name.length < 2 ||
-      trimmed.address.length < 3 ||
-      trimmed.city.length < 2 ||
-      trimmed.postal_code.length < 3
-    ) {
+    if (!item) return;
+    const name = form.name.trim();
+    const phone = form.phone.trim();
+    const address = form.address.trim();
+    if (name.length < 2 || address.length < 3) {
       Alert.alert(t("error"), t("deliveryDetailsRequired"));
       return;
     }
-    if (areas.length > 0 && areaId == null) {
-      Alert.alert(t("error"), t("deliveryAreaRequired"));
-      return;
-    }
-    if (quoteError) {
-      Alert.alert(t("error"), quoteError);
-      return;
-    }
-    if (trimmed.phone.replace(/[^0-9]/g, "").length < 6) {
+    if (phone.replace(/[^0-9]/g, "").length < 6) {
       Alert.alert(t("error"), t("deliveryPhoneInvalid"));
       return;
     }
 
     setSubmitting(true);
     try {
-      await onConfirm({
-        ...trimmed,
-        notes: trimmed.notes || null,
-        delivery_area_id: areaId,
-      });
+      await onConfirm({ name, phone, address, delivery_area_id: item.areaId });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const parcels = item?.parcels ?? 1;
-  // With an area the server's quote already covers the whole cart, not a fee per parcel.
-  const perArea = areaId != null && areaShipping != null;
-  const shownPricing: Pricing = perArea
-    ? { shippingAmount: areaShipping, commissionAmount: areaFee }
-    : pricing;
-  const shownParcels = perArea ? 1 : parcels;
-  const total = item
-    ? item.productsTotal +
-      (shownPricing.shippingAmount + shownPricing.commissionAmount) * shownParcels
-    : 0;
+  const total = item ? item.productsTotal + item.shippingAmount + item.commissionAmount : 0;
 
   return (
     <Modal
@@ -206,10 +118,7 @@ export default function CheckoutModal({
             </Pressable>
           </View>
 
-          <ScrollView
-            contentContainerStyle={styles.content}
-            {...KEYBOARD_SCROLL_PROPS}
-          >
+          <ScrollView contentContainerStyle={styles.content} {...KEYBOARD_SCROLL_PROPS}>
             <View style={styles.card}>
               {item.lines.map((line, index) => (
                 <View key={index} style={styles.lineRow}>
@@ -223,42 +132,22 @@ export default function CheckoutModal({
                   </View>
                 </View>
               ))}
+              <Text style={styles.areaLine}>
+                {t("deliveryArea")}: <Text style={styles.areaName}>{item.areaName}</Text>
+              </Text>
               <View style={styles.breakdown}>
                 <PriceBreakdown
                   productsTotal={item.productsTotal}
-                  pricing={shownPricing}
-                  parcels={shownParcels}
+                  shippingAmount={item.shippingAmount}
+                  commissionAmount={item.commissionAmount}
                 />
-                {perArea && minFreight ? (
+                {item.minFreight ? (
                   <Text style={styles.muted}>
-                    {t("minFreightNote").replace("{amount}", minFreight.toFixed(2))}
+                    {t("minFreightNote").replace("{amount}", item.minFreight.toFixed(2))}
                   </Text>
                 ) : null}
               </View>
             </View>
-
-            {areas.length > 0 ? (
-              <>
-                <Text style={styles.sectionTitle}>{t("deliveryArea")}</Text>
-                <Text style={styles.sectionHint}>{t("deliveryAreaHint")}</Text>
-                <View style={styles.areaRow}>
-                  {areas.map((area) => (
-                    <Pressable
-                      key={area.id}
-                      onPress={() => setAreaId(area.id)}
-                      style={[styles.areaChip, areaId === area.id && styles.areaChipActive]}
-                    >
-                      <Text
-                        style={[styles.areaText, areaId === area.id && styles.areaTextActive]}
-                      >
-                        {area.name}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                {quoteError ? <Text style={styles.quoteError}>{quoteError}</Text> : null}
-              </>
-            ) : null}
 
             <Text style={styles.sectionTitle}>{t("deliveryDetailsTitle")}</Text>
             <Text style={styles.sectionHint}>{t("deliveryDetailsHint")}</Text>
@@ -267,41 +156,20 @@ export default function CheckoutModal({
               <ActivityIndicator color={uiTheme.colors.primary} style={styles.loader} />
             ) : (
               <View style={styles.card}>
-                <Field label={t("deliveryName")} value={delivery.name} onChangeText={set("name")} autoComplete="name" />
-                <Field
-                  label={t("deliveryPhone")}
-                  value={delivery.phone}
-                  onChangeText={set("phone")}
-                  keyboardType="phone-pad"
-                  autoComplete="tel"
-                />
+                <Field label={t("deliveryName")} value={form.name} onChangeText={set("name")} autoComplete="name" />
                 <Field
                   label={t("deliveryAddress")}
                   placeholder={t("deliveryAddressPlaceholder")}
-                  value={delivery.address}
+                  value={form.address}
                   onChangeText={set("address")}
                   autoComplete="street-address"
                 />
-                <View style={styles.row}>
-                  <View style={styles.flex2}>
-                    <Field label={t("deliveryCity")} value={delivery.city} onChangeText={set("city")} />
-                  </View>
-                  <View style={styles.flex1}>
-                    <Field
-                      label={t("deliveryPostalCode")}
-                      value={delivery.postal_code}
-                      onChangeText={set("postal_code")}
-                      keyboardType="number-pad"
-                      autoComplete="postal-code"
-                    />
-                  </View>
-                </View>
                 <Field
-                  label={t("deliveryNotes")}
-                  placeholder={t("deliveryNotesPlaceholder")}
-                  value={delivery.notes ?? ""}
-                  onChangeText={set("notes")}
-                  multiline
+                  label={t("deliveryPhone")}
+                  value={form.phone}
+                  onChangeText={set("phone")}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
                 />
               </View>
             )}
@@ -338,31 +206,21 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, props.multiline && styles.inputMultiline]}
-        placeholderTextColor={uiTheme.colors.muted}
-        {...props}
-      />
+      <TextInput style={styles.input} placeholderTextColor={uiTheme.colors.muted} {...props} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  areaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
-  quoteError: { color: "#b91c1c", fontSize: 14, lineHeight: 19, marginTop: -6, marginBottom: 16 },
-  areaChip: {
-    borderWidth: 1,
-    borderColor: uiTheme.colors.outline,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  areaLine: {
+    marginTop: 10,
+    fontSize: 14,
+    color: uiTheme.colors.muted,
   },
-  areaChipActive: {
-    backgroundColor: uiTheme.colors.primary,
-    borderColor: uiTheme.colors.primary,
+  areaName: {
+    fontWeight: "700",
+    color: uiTheme.colors.text,
   },
-  areaText: { color: uiTheme.colors.text },
-  areaTextActive: { color: "#fff" },
   container: {
     flex: 1,
     backgroundColor: uiTheme.colors.background,
@@ -451,20 +309,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: uiTheme.colors.text,
     backgroundColor: uiTheme.colors.surface,
-  },
-  inputMultiline: {
-    minHeight: 70,
-    textAlignVertical: "top",
-  },
-  row: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  flex2: {
-    flex: 2,
-  },
-  flex1: {
-    flex: 1,
   },
   finalNote: {
     marginTop: 14,

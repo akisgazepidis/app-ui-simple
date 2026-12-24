@@ -13,9 +13,10 @@ import { Text, TextInput } from "../../components/FixedText";
 import { ProductIcon } from "../../components/ProductIcon";
 import PriceBreakdown from "../../components/PriceBreakdown";
 import CheckoutModal, { type CheckoutItem } from "../../components/CheckoutModal";
-import { api, type DeliveryDetails } from "../../api/client";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
+import { api, type DeliveryArea, type DeliveryDetails } from "../../api/client";
 import { useCart, type CartItem } from "../../cart/CartContext";
-import { usePricing } from "../../hooks/usePricing";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { batchQualityText, harvestLabel } from "../../utils/batchLabels";
@@ -32,6 +33,10 @@ interface Props {
 }
 
 type Parcel = { key: string; farmNames: string[]; items: CartItem[] };
+type Quote = { shipping: number; fee: number; minFreight: number | null };
+
+// The last area picked, so the buyer doesn't pick it every time (decision 24/12).
+const AREA_KEY = "deliveryAreaId";
 
 /** Lots from the same farmer travel together: one parcel, one shipping fee. */
 function groupIntoParcels(items: CartItem[]): Parcel[] {
@@ -54,7 +59,6 @@ const stockOf = (item: CartItem) => ({
 export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const pricing = usePricing();
   const { items, setQuantity, removeItem, clear, refresh } = useCart();
 
   const [refreshing, setRefreshing] = useState(true);
@@ -91,6 +95,85 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
   const hasProblems = items.some((item) => problemFor(item) !== null);
   const productsTotal = items.reduce((sum, item) => sum + item.quantityKg * item.pricePerKg, 0);
 
+  // Delivery area, picked in the cart: only the areas the cart's collection centre serves.
+  const [areas, setAreas] = useState<DeliveryArea[]>([]);
+  const [areaId, setAreaId] = useState<number | null>(null);
+  const [savedAreaId, setSavedAreaId] = useState<number | null | undefined>(undefined);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const batchKey = items.map((item) => item.batchId).sort((a, b) => a - b).join(",");
+  const linesKey = items.map((item) => `${item.batchId}:${item.quantityKg}`).join(",");
+
+  useEffect(() => {
+    AsyncStorage.getItem(AREA_KEY)
+      .then((raw) => setSavedAreaId(raw ? Number(raw) : null))
+      .catch(() => setSavedAreaId(null));
+  }, []);
+
+  useEffect(() => {
+    if (!batchKey || savedAreaId === undefined) return;
+    let active = true;
+    api
+      .getDeliveryAreas(batchKey.split(",").map(Number))
+      .then((list) => {
+        if (!active) return;
+        setAreas(list);
+        setAreaId((current) => {
+          const wanted = current ?? savedAreaId;
+          return list.some((area) => area.id === wanted) ? wanted : null;
+        });
+      })
+      .catch(() => active && setAreas([]));
+    return () => {
+      active = false;
+    };
+  }, [batchKey, savedAreaId]);
+
+  const pickArea = (value: string) => {
+    const id = Number(value);
+    setAreaId(id);
+    AsyncStorage.setItem(AREA_KEY, String(id)).catch(() => {});
+  };
+
+  // The same calculation as the purchase, so what the cart shows is what is charged.
+  useEffect(() => {
+    setQuoteError(null);
+    if (areaId == null || !linesKey || hasProblems) {
+      setQuote(null);
+      setQuoting(false);
+      return;
+    }
+    // The last amount stays on screen while the new one is worked out.
+    let active = true;
+    setQuoting(true);
+    const timer = setTimeout(() => {
+      api
+        .quotePricing(
+          areaId,
+          itemsRef.current.map((item) => ({ batch_id: item.batchId, quantity_kg: item.quantityKg }))
+        )
+        .then((data) => {
+          if (!active) return;
+          setQuote({
+            shipping: Number(data.shipping_amount),
+            fee: Number(data.commission_amount),
+            minFreight: data.min_freight_amount ? Number(data.min_freight_amount) : null,
+          });
+        })
+        .catch((err) => {
+          if (!active) return;
+          setQuote(null);
+          setQuoteError(err instanceof Error ? err.message : t("error"));
+        })
+        .finally(() => active && setQuoting(false));
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [areaId, linesKey, hasProblems, t]);
+
   const handleQuantity = (item: CartItem, text: string) => {
     const clean = sanitizeDecimalInput(text);
     setDrafts((current) => ({ ...current, [item.batchId]: clean }));
@@ -118,11 +201,23 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
       }
       return;
     }
+    const area = areas.find((a) => a.id === areaId);
+    if (!area) {
+      Alert.alert(t("error"), t("deliveryAreaRequired"));
+      return;
+    }
+    if (quoteError) {
+      Alert.alert(t("error"), quoteError);
+      return;
+    }
+    if (!quote) return;
     setCheckout({
-      productName: items[0].productName,
-      quantityKg: items[0].quantityKg,
       productsTotal,
-      parcels: parcels.length,
+      areaId: area.id,
+      areaName: area.name,
+      shippingAmount: quote.shipping,
+      commissionAmount: quote.fee,
+      minFreight: quote.minFreight,
       lines: items.map((item) => ({
         batchId: item.batchId,
         productName: item.productName,
@@ -240,14 +335,35 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
           </View>
         ))}
 
-        <PriceBreakdown productsTotal={productsTotal} pricing={pricing} parcels={parcels.length} />
+        <View style={styles.areaBox}>
+          <Text style={styles.areaTitle}>{t("deliveryArea")}</Text>
+          <GreekRegionalUnitDropdown<string>
+            value={areaId != null ? String(areaId) : ""}
+            onChange={pickArea}
+            placeholder={t("chooseDeliveryArea")}
+            options={areas.map((area) => String(area.id))}
+            labelOf={(id) => areas.find((area) => String(area.id) === id)?.name ?? id}
+            searchable={areas.length > 10}
+          />
+          <Text style={styles.areaHint}>{t("deliveryAreaHint")}</Text>
+          {quoteError ? <Text style={styles.problem}>{quoteError}</Text> : null}
+        </View>
+
+        <PriceBreakdown
+          productsTotal={productsTotal}
+          shippingAmount={quote ? quote.shipping : null}
+          commissionAmount={quote?.fee ?? 0}
+        />
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
         <Pressable
-          style={[styles.primaryBtn, (hasProblems || refreshing) && styles.disabled]}
+          style={[
+            styles.primaryBtn,
+            (hasProblems || refreshing || !quote || quoting) && styles.disabled,
+          ]}
           onPress={handleCheckout}
-          disabled={refreshing}
+          disabled={refreshing || quoting}
           accessibilityRole="button"
         >
           <Text style={styles.primaryBtnText}>{t("checkoutTitle")}</Text>
@@ -256,7 +372,6 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
 
       <CheckoutModal
         item={checkout}
-        pricing={pricing}
         onClose={() => setCheckout(null)}
         onConfirm={placeOrders}
       />
@@ -366,6 +481,18 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
     color: uiTheme.colors.text,
+  },
+  areaBox: {
+    gap: 6,
+  },
+  areaTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  areaHint: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
   },
   problem: {
     marginTop: 4,

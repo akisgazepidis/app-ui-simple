@@ -9,7 +9,7 @@ from fastapi import File, UploadFile
 
 import asyncio
 from contextlib import asynccontextmanager
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, status, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, status, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from loguru import logger
 from sqlalchemy.orm import Session, selectinload
@@ -973,14 +973,36 @@ def money(val: Decimal) -> Decimal:
 
 
 @app.get("/delivery-areas")
-def list_delivery_areas(hub_id: int | None = None, db: Session = Depends(get_db)):
-    """The areas a buyer can pick (zone is shown for transparency; prices come from /pricing)."""
+def list_delivery_areas(
+    hub_id: int | None = None,
+    batch_ids: list[int] | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """The areas a buyer can pick (zone is shown for transparency; prices come from /pricing).
+    With batch_ids (the cart): only the areas every collection centre of the cart serves."""
     stmt = select(DeliveryArea).order_by(DeliveryArea.id)
     if hub_id is not None:
         stmt = stmt.where(DeliveryArea.hub_id == hub_id)
+    areas = list(db.execute(stmt).scalars())
+    if batch_ids:
+        hubs = {
+            hub
+            for hub in db.execute(
+                select(Farm.hub_id).join(HarvestBatch, HarvestBatch.farm_id == Farm.id)
+                .where(HarvestBatch.id.in_(batch_ids))
+            ).scalars()
+            if hub is not None
+        }
+        if hubs:
+            names_by_hub = {
+                hub: {a.name for a in areas if a.hub_id == hub} for hub in hubs
+            }
+            served = set.intersection(*names_by_hub.values())
+            first_hub = min(hubs)
+            areas = [a for a in areas if a.hub_id == first_hub and a.name in served]
     return [
         {"id": a.id, "hub_id": a.hub_id, "name": a.name, "distance_zone": a.distance_zone}
-        for a in db.execute(stmt).scalars()
+        for a in areas
     ]
 
 
@@ -1019,6 +1041,8 @@ def quote_pricing(payload: ShippingQuoteRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=code, detail=message)
 
     lines = [_Line(line.batch_id, line.quantity_kg) for line in payload.items]
+    # The cart shows the same limits the purchase checks (30 kg per centre, 5 t at most).
+    _check_order_limits(db, lines, found, fail)
     hub_freight, _area = _freight_by_hub(db, lines, found, payload.area_id, fail)
     parcels = len({found[line.batch_id][1].owner_id for line in lines})
     return PricingResponse(
@@ -1046,8 +1070,9 @@ def _clean_delivery(delivery: DeliveryDetails) -> DeliveryDetails:
             if isinstance(value, str)
         }
     )
-    if cleaned.notes == "":
-        cleaned.notes = None
+    for field in ("notes", "city", "postal_code"):
+        if getattr(cleaned, field) == "":
+            setattr(cleaned, field, None)
     return cleaned
 
 
@@ -1075,9 +1100,10 @@ def _check_order_limits(db: Session, lines, found, fail) -> None:
         per_hub[farm.hub_id] = per_hub.get(farm.hub_id, Decimal("0")) + line.quantity_kg
     for total in per_hub.values():
         if total < min_kg:
-            fail(400, None, f"Minimum order is {min_kg} kg per collection centre, all products together")
+            fail(400, None, f"Η ελάχιστη παραγγελία είναι {min_kg.normalize():f} kg ανά κέντρο συλλογής, "
+                            f"όλα τα προϊόντα μαζί.")
     if sum(per_hub.values()) > max_kg:
-        fail(400, None, f"Maximum order is {max_kg} kg")
+        fail(400, None, f"Η μέγιστη παραγγελία είναι {max_kg.normalize():f} kg.")
 
 
 def _freight_by_hub(db: Session, lines, found, area_id: int | None, fail):
@@ -1107,7 +1133,12 @@ def _freight_by_hub(db: Session, lines, found, area_id: int | None, fail):
             fail(400, None, "Αυτή η περιοχή δεν εξυπηρετείται από το κέντρο συλλογής των προϊόντων.")
         if hub_area.distance_zone == "C" and kg < far_min:
             fail(400, None, f"Για αυτή την περιοχή το ελάχιστο είναι {far_min.normalize():f} kg ανά κέντρο συλλογής.")
-        result[hub_id] = tiered_freight(db, hub_area.distance_zone, kg)
+        try:
+            result[hub_id] = tiered_freight(db, hub_area.distance_zone, kg)
+        except ValueError:
+            # Plan 24/12 item 5: a zone without a rate is a clear message, not a server error.
+            fail(400, None, f"Δεν έχει οριστεί ακόμα τιμή μεταφοράς για την περιοχή «{hub_area.name}». "
+                            f"Διάλεξε άλλη περιοχή ή δοκίμασε αργότερα.")
     return result, area
 
 
@@ -1203,7 +1234,8 @@ def _place_orders(
             delivery_name=delivery.name,
             delivery_phone=delivery.phone,
             delivery_address=delivery.address,
-            delivery_city=delivery.city,
+            # Without a city in the form, the picked area names where it goes.
+            delivery_city=delivery.city or (area.name if area else None),
             delivery_postal_code=delivery.postal_code,
             delivery_notes=delivery.notes,
             delivery_area_id=area.id if area else None,
@@ -1215,8 +1247,10 @@ def _place_orders(
     # Remember the details for the next purchase.
     buyer.phone = delivery.phone
     buyer.delivery_address = delivery.address
-    buyer.delivery_city = delivery.city
-    buyer.delivery_postal_code = delivery.postal_code
+    if delivery.city:
+        buyer.delivery_city = delivery.city
+    if delivery.postal_code:
+        buyer.delivery_postal_code = delivery.postal_code
     db.flush()
 
     for order, (pickup_code, delivery_code, courier_id) in shipments:
