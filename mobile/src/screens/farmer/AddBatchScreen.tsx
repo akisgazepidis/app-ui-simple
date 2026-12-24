@@ -145,6 +145,10 @@ export default function AddBatchScreen({
   const removeCategory = (key: number) =>
     setCategories((rows) => (rows.length > 1 ? rows.filter((row) => row.key !== key) : rows));
   const harvestTotalKg = categories.reduce((sum, row) => sum + (Number(row.kg) || 0), 0);
+  const harvestTotalValue = categories.reduce(
+    (sum, row) => sum + (Number(row.kg) || 0) * (Number(row.price) || 0),
+    0
+  );
 
   const productName = batch?.product_name ?? product?.name ?? "";
 
@@ -540,9 +544,15 @@ export default function AddBatchScreen({
         >
           <Text style={styles.addCategoryText}>+ {t("addCategory")}</Text>
         </Pressable>
-        <Text style={styles.hint}>
-          {t("harvestTotal")}: {harvestTotalKg} kg
-        </Text>
+        {/* Big and clear, so the seller checks the kilos before saving. */}
+        <View style={styles.totalBox}>
+          <Text style={styles.totalLabel}>{t("harvestTotal")}</Text>
+          <Text style={styles.totalKg}>{harvestTotalKg.toLocaleString("el-GR")} kg</Text>
+          <Text style={styles.totalMeta}>
+            {categories.length} {t(categories.length === 1 ? "categoryOne" : "categoryMany")}
+            {harvestTotalValue > 0 ? ` · ${t("harvestValue")} €${harvestTotalValue.toFixed(2)}` : ""}
+          </Text>
+        </View>
           </>
         )}
 
@@ -713,6 +723,32 @@ const styles = StyleSheet.create({
   categoryField: {
     flex: 1,
     gap: 6,
+  },
+  totalBox: {
+    marginTop: 6,
+    borderWidth: 2,
+    borderColor: uiTheme.colors.primary,
+    borderRadius: uiTheme.radius.card,
+    backgroundColor: uiTheme.colors.primarySoft,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    gap: 2,
+  },
+  totalLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: uiTheme.colors.primary,
+    textTransform: "uppercase",
+  },
+  totalKg: {
+    fontSize: 30,
+    fontWeight: "800",
+    color: uiTheme.colors.text,
+  },
+  totalMeta: {
+    fontSize: 13,
+    color: uiTheme.colors.muted,
   },
   addCategoryBtn: {
     borderWidth: 1,
