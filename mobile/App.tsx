@@ -577,7 +577,7 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                 <ChooseHarvestScreen
                   batches={params.batches}
                   initialBatchId={params.initialBatchId}
-                  onContinue={(batchId) => navigation.navigate("BatchDetail", { batchId })}
+                  onAdded={() => navigation.goBack()}
                 />
               );
             }}

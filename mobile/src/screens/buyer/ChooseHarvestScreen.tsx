@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "../../components/FixedText";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Text, TextInput } from "../../components/FixedText";
+import { useCart } from "../../cart/CartContext";
+import { useToast } from "../../components/Toast";
+import { sanitizeDecimalInput } from "../../utils/decimalInput";
+import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
+import { checkPurchaseQuantity, describePurchaseQuantityError } from "../../utils/purchaseRules";
 import { ProductIcon } from "../../components/ProductIcon";
 import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
 import { useLanguage } from "../../i18n/LanguageContext";
@@ -19,21 +25,25 @@ interface ChooseHarvestScreenProps {
   batches: Batch[];
   /** Start from this category, e.g. the harvest card the buyer tapped. */
   initialBatchId?: number;
-  /** All three chosen: on to the purchase of that category. */
-  onContinue: (batchId: number) => void;
+  /** After adding to the cart: back to where the buyer came from. */
+  onAdded: () => void;
 }
 
 const SIZE_NONE = "__none__";
 const sizeKey = (batch: Batch) => batch.size_label?.trim() || SIZE_NONE;
 const euro = (value: number) => `${value.toFixed(2)} €/kg`;
 
-/** Between a product and its purchase: the buyer picks harvest, quality and size. */
+/** A product of one farmer: the buyer picks harvest, quality and size, types the kilos
+ * and adds it to the cart, all on one screen. */
 export default function ChooseHarvestScreen({
   batches,
   initialBatchId,
-  onContinue,
+  onAdded,
 }: ChooseHarvestScreenProps) {
   const { t } = useLanguage();
+  const { addItem } = useCart();
+  const showToast = useToast();
+  const [quantityKg, setQuantityKg] = useState("");
   const harvests = useMemo(() => harvestGroups(batches), [batches]);
   const initial = batches.find((batch) => batch.id === initialBatchId);
 
@@ -68,6 +78,25 @@ export default function ChooseHarvestScreen({
 
   const chosen = sizes.find((lot) => sizeKey(lot) === size) ?? null;
   const first = batches[0];
+  const quantity = parseFloat(quantityKg) || 0;
+
+  useEffect(() => setQuantityKg(""), [chosen?.id]);
+
+  const handleAddToCart = () => {
+    if (!chosen) return;
+    const error = checkPurchaseQuantity(chosen, quantity);
+    if (error) {
+      const { title, message } = describePurchaseQuantityError(error, t);
+      Alert.alert(title, message);
+      return;
+    }
+    const existed = addItem(chosen, quantity);
+    showToast(
+      existed ? t("updatedInCartTitle") : t("addedToCartTitle"),
+      `${chosen.product_name}${chosen.variety ? ` · ${chosen.variety}` : ""} — ${quantity} kg`
+    );
+    onAdded();
+  };
 
   if (!first) {
     return (
@@ -95,7 +124,7 @@ export default function ChooseHarvestScreen({
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} {...KEYBOARD_SCROLL_PROPS}>
       <View style={styles.hero}>
         <ProductIcon name={first.product_name} style={styles.heroIcon} />
         <Text style={styles.product}>{first.product_name}</Text>
@@ -142,21 +171,42 @@ export default function ChooseHarvestScreen({
       )}
 
       {chosen ? (
-        <View style={styles.summary}>
-          <Text style={styles.price}>{euro(Number(chosen.starting_price_per_kg))}</Text>
-          <Text style={styles.muted}>
-            {t("available")}: {Number(chosen.remaining_quantity_kg)} kg
-          </Text>
-        </View>
+        <>
+          <View style={styles.summary}>
+            <Text style={styles.price}>{euro(Number(chosen.starting_price_per_kg))}</Text>
+            <Text style={styles.muted}>
+              {t("available")}: {Number(chosen.remaining_quantity_kg)} kg
+            </Text>
+          </View>
+
+          <Text style={styles.label}>{t("quantity")} (kg)</Text>
+          <TextInput
+            style={styles.input}
+            value={quantityKg}
+            onChangeText={(text) => setQuantityKg(sanitizeDecimalInput(text))}
+            keyboardType="decimal-pad"
+            placeholder={`${t("available")}: ${Number(chosen.remaining_quantity_kg)} kg`}
+            placeholderTextColor={uiTheme.colors.muted}
+          />
+
+          <View style={styles.subtotalRow}>
+            <Text style={styles.subtotalLabel}>{t("productsTotal")}</Text>
+            <Text style={styles.subtotalValue}>
+              {(quantity * Number(chosen.starting_price_per_kg)).toFixed(2)} €
+            </Text>
+          </View>
+          <Text style={styles.muted}>{t("shippingAtCart")}</Text>
+        </>
       ) : null}
 
       <Pressable
         style={[styles.button, !chosen && styles.buttonDisabled]}
         disabled={!chosen}
-        onPress={() => chosen && onContinue(chosen.id)}
+        onPress={handleAddToCart}
         accessibilityRole="button"
       >
-        <Text style={styles.buttonText}>{t("continueToPurchase")}</Text>
+        <Ionicons name="cart-outline" size={19} color="#ffffff" />
+        <Text style={styles.buttonText}>{t("addToCart")}</Text>
       </Pressable>
     </ScrollView>
   );
@@ -179,12 +229,36 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   price: { fontSize: 26, fontWeight: "800", color: uiTheme.colors.primary },
+  input: {
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    fontSize: 16,
+    color: uiTheme.colors.text,
+    backgroundColor: uiTheme.colors.surface,
+  },
+  subtotalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 14,
+    padding: 14,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.primarySoft,
+  },
+  subtotalLabel: { fontSize: 15, color: uiTheme.colors.text },
+  subtotalValue: { fontSize: 18, fontWeight: "800", color: uiTheme.colors.text },
   button: {
     marginTop: 20,
     paddingVertical: 15,
     borderRadius: uiTheme.radius.control,
     backgroundColor: uiTheme.colors.primary,
     alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
   },
   buttonDisabled: { opacity: 0.45 },
   buttonText: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
