@@ -1236,9 +1236,13 @@ export default function FarmerProfileScreen({
                       <View style={styles.productTextCol}>
                         <View style={styles.productHeadRow}>
                           <View style={styles.productTextCol}>
-                            <Text style={styles.productName}>
-                              {product.name}
-                            </Text>
+                            {/* The certification sits next to the name, not on a line of its own. */}
+                            <View style={styles.productNameRow}>
+                              <Text style={styles.productName}>
+                                {product.name}
+                              </Text>
+                              <CertificationBadges codes={product.certifications} />
+                            </View>
                             {product.variety ? (
                               <Text style={styles.productVariety} numberOfLines={1}>
                                 {product.variety}
@@ -1256,10 +1260,6 @@ export default function FarmerProfileScreen({
                             </Pressable>
                           ) : null}
                         </View>
-                        <CertificationBadges
-                          codes={product.certifications}
-                          style={styles.productCerts}
-                        />
                         {product.description ? (
                           <Text style={styles.productDesc}>
                             {product.description}
@@ -1994,8 +1994,11 @@ const styles = StyleSheet.create({
     gap: 3,
     marginTop: 3,
   },
-  productCerts: {
-    marginTop: 4,
+  productNameRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
   },
   certHint: {
     fontSize: 12,
