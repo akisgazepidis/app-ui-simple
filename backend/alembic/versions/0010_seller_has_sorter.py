@@ -1,7 +1,6 @@
 """The seller declares their own sorter (phase 1 plan 24/12, commit 2)
 
-Existing sellers start without it and declare it in their personal details
-before listing a new harvest.
+New columns start false; 0011 turns it on for sellers who already sell.
 
 Revision ID: 0010
 Revises: 0009
