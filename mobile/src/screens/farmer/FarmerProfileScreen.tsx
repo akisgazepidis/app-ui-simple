@@ -19,7 +19,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchClassText, batchQualityText, harvestGroups, harvestLabel, sizeInline } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, harvestAge, harvestGroups, harvestLabel, qualityGroups, sizeInline } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -169,9 +169,11 @@ export default function FarmerProfileScreen({
       onSelectBatch(lots[0].id);
       return;
     }
+    // The harvest date only helps when the choice spans more than one harvest.
+    const severalHarvests = new Set(lots.map((lot) => lot.harvest_date)).size > 1;
     Alert.alert(product.name, t("chooseLot"), [
       ...lots.map((lot) => ({
-        text: `${batchQualityText(lot, t) || t("batch")}${lot.harvest_date ? ` · ${harvestLabel(lot, t)}` : ""} · ${Number(
+        text: `${batchQualityText(lot, t) || t("batch")}${severalHarvests && lot.harvest_date ? ` · ${harvestLabel(lot, t)}` : ""} · ${Number(
           lot.remaining_quantity_kg
         )} kg · ${Number(lot.starting_price_per_kg).toFixed(2)} €/kg`,
         onPress: () => onSelectBatch(lot.id),
@@ -1274,17 +1276,23 @@ export default function FarmerProfileScreen({
                             {harvest.harvestDate ? (
                               <Text style={styles.harvestTitle}>
                                 {harvestLabel({ harvest_date: harvest.harvestDate }, t)}
+                                {harvestAge(harvest.harvestDate, t) ? (
+                                  <Text style={styles.harvestAge}> · {harvestAge(harvest.harvestDate, t)}</Text>
+                                ) : null}
                               </Text>
                             ) : null}
                             <View style={styles.gradeRow}>
-                              {harvest.lots.map((lot) => {
-                                // One box per category of this harvest, with its own price and kilos.
-                                const key = lot.id;
-                                const lots = [lot];
-                                const label = batchQualityText(lots[0], t) || t("batch");
-                                const qualityLine = batchClassText(lots[0], t) || t("batch");
-                                const sizeLine = sizeInline(lots[0].size_label, t);
+                              {qualityGroups(harvest.lots).map(({ key, lots }) => {
+                                // One box per quality of this harvest (at most three); its sizes are
+                                // chosen after tapping it. One size: its own price; several: "Από".
+                                const label = batchClassText(lots[0], t) || t("batch");
+                                const qualityLine = label;
+                                const sizeLine =
+                                  lots.length === 1
+                                    ? sizeInline(lots[0].size_label, t)
+                                    : t("sizesCount").replace("{n}", String(lots.length));
                                 const price = Math.min(...lots.map((lot) => Number(lot.starting_price_per_kg)));
+                                const pricePrefix = lots.length > 1 ? `${t("priceFrom")} ` : "";
                                 const kg = lots.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
                                 return (
                                   <Pressable
@@ -1321,7 +1329,7 @@ export default function FarmerProfileScreen({
                                       numberOfLines={1}
                                       adjustsFontSizeToFit
                                     >
-                                      {price.toFixed(2)} €/kg
+                                      {pricePrefix}{price.toFixed(2)} €/kg
                                     </Text>
                                     <Text
                                       style={[styles.gradeKg, { color: stockColors(kg).text }]}
@@ -2076,11 +2084,15 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: uiTheme.colors.muted,
   },
+  harvestAge: {
+    fontWeight: "600",
+    color: uiTheme.colors.primary,
+  },
   gradeRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 5,
-    marginTop: 20,
+    marginTop: 8,
   },
   gradeBox: {
     flexGrow: 1,

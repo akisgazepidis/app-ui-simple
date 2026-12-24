@@ -96,6 +96,33 @@ export function lotCategories<T extends CategoryFields>(lots: T[]): { key: strin
     .sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key));
 }
 
+/** How fresh a harvest is: "σήμερα", "χθες", "πριν 3 μέρες" (empty for a future or missing date). */
+export function harvestAge(
+  harvestDate: string | null | undefined,
+  t: (key: TranslationKey) => string,
+  now: Date = new Date()
+): string {
+  const match = harvestDate ? /^(\d{4})-(\d{2})-(\d{2})/.exec(harvestDate) : null;
+  if (!match) return "";
+  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((today.getTime() - day.getTime()) / 86400000);
+  if (days < 0) return "";
+  if (days === 0) return t("harvestToday");
+  if (days === 1) return t("harvestYesterday");
+  return t("harvestDaysAgo").replace("{n}", String(days));
+}
+
+/** A harvest's categories grouped by quality (EU class or grade), best first: at most three boxes. */
+export function qualityGroups<T extends CategoryFields>(lots: T[]): { key: string; lots: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const lot of lotCategories(lots).flatMap((category) => category.lots)) {
+    const key = lot.quality_class ?? lot.quality_grade ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), lot]);
+  }
+  return [...groups.entries()].map(([key, group]) => ({ key, lots: group }));
+}
+
 /** Categories grouped by their harvest, newest harvest first; best category first inside each. */
 export function harvestGroups<
   T extends CategoryFields & { id: number; harvest_id?: number | null; harvest_date?: string | null }
