@@ -86,17 +86,14 @@ export default function ChooseHarvestScreen({
   };
   const qualityText = (key: string) => {
     const group = qualities.find((item) => item.key === key);
-    if (!group) return "";
-    const prices = group.lots.map((lot) => Number(lot.starting_price_per_kg));
-    const low = Math.min(...prices);
-    const from = new Set(prices).size > 1 ? `${t("priceFrom")} ` : "";
-    return `${batchClassText(group.lots[0], t)} · ${from}${euro(low)}`;
+    // The price shows once, under the choices, for the chosen size.
+    return group ? batchClassText(group.lots[0], t) : "";
   };
   const sizeText = (key: string) => {
     const lot = sizes.find((item) => sizeKey(item) === key);
     if (!lot) return "";
     const label = sizeInline(lot.size_label, t) || t("mixedSizes");
-    return `${label} · ${euro(Number(lot.starting_price_per_kg))} · ${Number(lot.remaining_quantity_kg)} kg`;
+    return `${label} · ${Number(lot.remaining_quantity_kg)} kg`;
   };
 
   return (
