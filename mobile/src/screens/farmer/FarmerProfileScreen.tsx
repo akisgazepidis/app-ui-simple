@@ -15,11 +15,11 @@ import { KEYBOARD_SCROLL_PROPS, revealViewInScroll } from "../../utils/keyboard"
 import { Text, TextInput } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../api/client";
-import { useLanguage } from "../../i18n/LanguageContext";
+import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchClassText, batchQualityText, harvestAge, harvestGroups, harvestLabel, qualityGroups, sizeInline } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, harvestGroups, harvestLabel, qualityGroups, sizeInline } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -44,17 +44,6 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 const SHEET_OVERLAP = 28;
 const PRODUCT_ICON_SIZE = 110;
 
-/** Box colours by available kilos: the same green, stronger the more there is
- * (under 1000, 1000 to 2000, 2000 and up). */
-function stockColors(kg: number): { border: string; background: string; text: string } {
-  const strength = kg < 1000 ? 0 : kg < 2000 ? 1 : 2;
-  return {
-    border: ["rgba(21, 128, 61, 0.35)", "rgba(21, 128, 61, 0.65)", "rgb(21, 128, 61)"][strength],
-    background: ["rgba(21, 128, 61, 0.08)", "rgba(21, 128, 61, 0.2)", "rgba(21, 128, 61, 0.36)"][strength],
-    text: uiTheme.colors.text,
-  };
-}
-
 interface FarmerProfileScreenProps {
   farmerId: number;
   initialFarmId?: number | null;
@@ -73,6 +62,8 @@ interface FarmerProfileScreenProps {
   onBack?: () => void;
   /** Buyers: open a lot to buy it. Shows the open lots under each product. */
   onSelectBatch?: (batchId: number) => void;
+  /** "+" on a product: choose its harvest, quality and size on their own screen. */
+  onChooseHarvest?: (batches: Batch[]) => void;
   /** Given only on the farmer's own tab: shows the buyer/farmer switch. */
   mode?: AppMode;
   onChangeMode?: (mode: AppMode) => void;
@@ -89,6 +80,7 @@ export default function FarmerProfileScreen({
   onNavigateAddBatch,
   onOpenSettings,
   onSelectBatch,
+  onChooseHarvest,
   onBack,
   mode,
   onChangeMode,
@@ -143,7 +135,7 @@ export default function FarmerProfileScreen({
   const [editFarmArea, setEditFarmArea] = useState("");
 
   // Lots buyers can buy, shown under each product.
-  const showLots = !isOwner && !!onSelectBatch;
+  const showLots = !isOwner && (!!onChooseHarvest || !!onSelectBatch);
   const [openBatches, setOpenBatches] = useState<Batch[]>([]);
   useEffect(() => {
     if (!showLots) return;
@@ -164,6 +156,10 @@ export default function FarmerProfileScreen({
 
   /** "+": open the lot to choose the quantity; with several lots, ask which. */
   const handleAddLot = (product: Product, lots: Batch[]) => {
+    if (onChooseHarvest) {
+      onChooseHarvest(lots);
+      return;
+    }
     if (!onSelectBatch) return;
     if (lots.length === 1) {
       onSelectBatch(lots[0].id);
@@ -1270,81 +1266,9 @@ export default function FarmerProfileScreen({
                             {t("noLotsForProduct")}
                           </Text>
                         ) : null}
-                          {showLots && lotsFor(farm.id, product).length > 0
-                            ? harvestGroups(lotsFor(farm.id, product)).map((harvest) => (
-                            <View key={harvest.key}>
-                            {harvest.harvestDate ? (
-                              <Text style={styles.harvestTitle}>
-                                {harvestLabel({ harvest_date: harvest.harvestDate }, t)}
-                                {harvestAge(harvest.harvestDate, t) ? (
-                                  <Text style={styles.harvestAge}> · {harvestAge(harvest.harvestDate, t)}</Text>
-                                ) : null}
-                              </Text>
-                            ) : null}
-                            <View style={styles.gradeRow}>
-                              {qualityGroups(harvest.lots).map(({ key, lots }) => {
-                                // One box per quality of this harvest (at most three); its sizes are
-                                // chosen after tapping it. One size: its own price; several: "Από".
-                                const label = batchClassText(lots[0], t) || t("batch");
-                                const qualityLine = label;
-                                const sizeLine =
-                                  lots.length === 1
-                                    ? sizeInline(lots[0].size_label, t)
-                                    : t("sizesCount").replace("{n}", String(lots.length));
-                                const price = Math.min(...lots.map((lot) => Number(lot.starting_price_per_kg)));
-                                const pricePrefix = lots.length > 1 ? `${t("priceFrom")} ` : "";
-                                const kg = lots.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
-                                return (
-                                  <Pressable
-                                    key={key}
-                                    style={[
-                                      styles.gradeBox,
-                                      {
-                                        borderColor: stockColors(kg).border,
-                                        backgroundColor: stockColors(kg).background,
-                                      },
-                                    ]}
-                                    onPress={() => handleAddLot(product, lots)}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`${product.name}, ${label}, ${price.toFixed(2)} €/kg, ${kg} kg`}
-                                  >
-                                    <Text
-                                      style={[styles.gradeTitle, { color: stockColors(kg).text }]}
-                                      numberOfLines={1}
-                                      adjustsFontSizeToFit
-                                    >
-                                      {qualityLine}
-                                    </Text>
-                                    {sizeLine ? (
-                                      <Text
-                                        style={[styles.gradeSize, { color: stockColors(kg).text }]}
-                                        numberOfLines={1}
-                                        adjustsFontSizeToFit
-                                      >
-                                        {sizeLine}
-                                      </Text>
-                                    ) : null}
-                                    <Text
-                                      style={[styles.gradePrice, { color: stockColors(kg).text }]}
-                                      numberOfLines={1}
-                                      adjustsFontSizeToFit
-                                    >
-                                      {pricePrefix}{price.toFixed(2)} €/kg
-                                    </Text>
-                                    <Text
-                                      style={[styles.gradeKg, { color: stockColors(kg).text }]}
-                                      numberOfLines={1}
-                                      adjustsFontSizeToFit
-                                    >
-                                      {kg} kg
-                                    </Text>
-                                  </Pressable>
-                                );
-                              })}
-                            </View>
-                            </View>
-                          ))
-                          : null}
+                          {showLots && lotsFor(farm.id, product).length > 0 ? (
+                            <LotSummary lots={lotsFor(farm.id, product)} t={t} />
+                          ) : null}
                       </View>
 
                       {isOwner ? (
@@ -1654,6 +1578,43 @@ export default function FarmerProfileScreen({
           <Ionicons name="chevron-back" size={24} color={uiTheme.colors.primary} />
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/** What a product has on sale, as plain lines: qualities, sizes, kilos and price ("Από" when prices differ). */
+function LotSummary({ lots, t }: { lots: Batch[]; t: (key: TranslationKey) => string }) {
+  const ordered = harvestGroups(lots).flatMap((harvest) => harvest.lots);
+  const qualities = qualityGroups(ordered).map((group) => batchClassText(group.lots[0], t)).filter(Boolean);
+  const sizes = [...new Set(ordered.map((lot) => lot.size_label?.trim()).filter(Boolean) as string[])]
+    .sort((a, b) => parseFloat(a.replace(/[^0-9.]/g, " ")) - parseFloat(b.replace(/[^0-9.]/g, " ")))
+    .map((label) => sizeInline(label, t));
+  const kg = ordered.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
+  const prices = ordered.map((lot) => Number(lot.starting_price_per_kg));
+  const low = Math.min(...prices);
+  const from = new Set(prices).size > 1 ? `${t("priceFrom")} ` : "";
+  return (
+    <View style={styles.lotSummary}>
+      {qualities.length ? (
+        <Text style={styles.lotLine}>
+          <Text style={styles.lotLabel}>{t("qualitiesLabel")}: </Text>
+          {qualities.join(" · ")}
+        </Text>
+      ) : null}
+      {sizes.length ? (
+        <Text style={styles.lotLine}>
+          <Text style={styles.lotLabel}>{t("sizesLabel")}: </Text>
+          {sizes.join(" · ")}
+        </Text>
+      ) : null}
+      <Text style={styles.lotLine}>
+        <Text style={styles.lotLabel}>{t("available")}: </Text>
+        {Number(kg.toFixed(2))} kg
+      </Text>
+      <Text style={styles.lotPrice}>
+        {from}
+        {low.toFixed(2)} €/kg
+      </Text>
     </View>
   );
 }
@@ -2081,53 +2042,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  harvestTitle: {
-    marginTop: 18,
-    fontSize: 13,
-    fontWeight: "700",
+  lotSummary: {
+    marginTop: 10,
+    gap: 3,
+  },
+  lotLine: {
+    fontSize: 14,
+    lineHeight: 19,
+    color: uiTheme.colors.text,
+  },
+  lotLabel: {
     color: uiTheme.colors.muted,
   },
-  harvestAge: {
-    fontWeight: "600",
+  lotPrice: {
+    marginTop: 2,
+    fontSize: 16,
+    fontWeight: "700",
     color: uiTheme.colors.primary,
-  },
-  gradeRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 5,
-    marginTop: 8,
-  },
-  gradeBox: {
-    flexGrow: 1,
-    flexBasis: "30%",
-    paddingVertical: 5,
-    paddingHorizontal: 4,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: uiTheme.colors.primary,
-    backgroundColor: uiTheme.colors.primarySoft,
-    alignItems: "center",
-    gap: 1,
-  },
-  gradeTitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: uiTheme.colors.text,
-  },
-  gradeSize: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: uiTheme.colors.muted,
-  },
-  gradePrice: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: uiTheme.colors.text,
-  },
-  gradeKg: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: uiTheme.colors.text,
   },
   productRow: {
     flexDirection: "row",

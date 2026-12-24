@@ -80,7 +80,8 @@ interface CategoryHarvestsScreenProps {
   onBack: () => void;
   onOpenSettings: () => void;
   onOpenCart?: () => void;
-  onSelectBatch: (batchId: number) => void;
+  /** The tapped category's product from that farmer: choose harvest, quality and size first. */
+  onChooseHarvest: (batches: Batch[], initialBatchId?: number) => void;
   onSelectFarmer?: (farmerId: number, farmId?: number | null) => void;
   /** The signed-in user: their own profile and harvests are left out. */
   currentUserId?: number;
@@ -93,7 +94,7 @@ export default function CategoryHarvestsScreen({
   onBack,
   onOpenSettings,
   onOpenCart,
-  onSelectBatch,
+  onChooseHarvest,
   onSelectFarmer,
   currentUserId,
 }: CategoryHarvestsScreenProps) {
@@ -471,7 +472,17 @@ export default function CategoryHarvestsScreen({
                   <Pressable
                     key={batch.id}
                     style={[styles.gridCard, { width: gridCardWidth }]}
-                    onPress={() => onSelectBatch(batch.id)}
+                    onPress={() =>
+                      onChooseHarvest(
+                        batches.filter(
+                          (other) =>
+                            other.farm_id === batch.farm_id &&
+                            other.product_name === batch.product_name &&
+                            (other.variety ?? "") === (batch.variety ?? "")
+                        ),
+                        batch.id
+                      )
+                    }
                     accessibilityRole="button"
                   >
                     <View

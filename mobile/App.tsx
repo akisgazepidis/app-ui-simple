@@ -23,6 +23,7 @@ import AddProductScreen from "./src/screens/farmer/AddProductScreen";
 import AddBatchScreen from "./src/screens/farmer/AddBatchScreen";
 import SettingsScreen from "./src/screens/shared/SettingsScreen";
 import BatchDetailScreen from "./src/screens/shared/BatchDetailScreen";
+import ChooseHarvestScreen from "./src/screens/buyer/ChooseHarvestScreen";
 import LoginScreen from "./src/screens/shared/LoginScreen";
 import WelcomeTourScreen from "./src/screens/onboarding/WelcomeTourScreen";
 import ProductDetailScreen from "./src/screens/buyer/ProductDetailScreen";
@@ -79,6 +80,8 @@ type RootStackParamList = {
     batch?: Batch;
   };
   BatchDetail: { batchId: number };
+  /** Harvest, quality and size of one product of one farmer, before the purchase. */
+  ChooseHarvest: { batches: Batch[]; initialBatchId?: number };
   Cart: undefined;
   ProductDetail: { item: CatalogSearchItem };
   SettingsScreen: {
@@ -342,6 +345,9 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   onSelectBatch={(batchId) =>
                     navigation.navigate("BatchDetail", { batchId })
                   }
+                  onChooseHarvest={(batches, initialBatchId) =>
+                    navigation.navigate("ChooseHarvest", { batches, initialBatchId })
+                  }
                   onSelectFarmer={(farmerId, farmId) =>
                     navigation.navigate("FarmerProfile", {
                       farmerId,
@@ -403,6 +409,11 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                     params.isOwner
                       ? undefined
                       : (batchId) => navigation.navigate("BatchDetail", { batchId })
+                  }
+                  onChooseHarvest={
+                    params.isOwner
+                      ? undefined
+                      : (batches) => navigation.navigate("ChooseHarvest", { batches })
                   }
                   onNavigateAddProduct={({ farms, initialFarmId }) => {
                     navigation.navigate("AddProduct", {
@@ -551,6 +562,22 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                 <BatchDetailScreen
                   batchId={params.batchId}
                   onAdded={() => navigation.goBack()}
+                />
+              );
+            }}
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="ChooseHarvest"
+            options={({ navigation }) => backToPrevious(navigation, t("screenChooseHarvestTitle"))}
+          >
+            {({ navigation, route }) => {
+              const params = route.params as RootStackParamList["ChooseHarvest"];
+              return (
+                <ChooseHarvestScreen
+                  batches={params.batches}
+                  initialBatchId={params.initialBatchId}
+                  onContinue={(batchId) => navigation.navigate("BatchDetail", { batchId })}
                 />
               );
             }}

@@ -30,6 +30,8 @@ interface UnifiedTabsProps {
   user: User;
   onSelectProduct: (item: CatalogSearchItem) => void;
   onSelectBatch: (batchId: number) => void;
+  /** A product of one farmer: choose harvest, quality and size before buying. */
+  onChooseHarvest: (batches: Batch[], initialBatchId?: number) => void;
   onSelectFarmer: (farmerId: number, farmId?: number | null) => void;
   onOpenProfile: () => void;
   onLogout: () => Promise<void> | void;
@@ -60,6 +62,7 @@ export default function UnifiedTabs({
   user,
   onSelectProduct,
   onSelectBatch,
+  onChooseHarvest,
   onSelectFarmer,
   onOpenProfile,
   onLogout,
@@ -253,7 +256,7 @@ export default function UnifiedTabs({
             onBack={closeResults}
             onOpenSettings={onOpenProfile}
             onOpenCart={onOpenCart}
-            onSelectBatch={onSelectBatch}
+            onChooseHarvest={onChooseHarvest}
             onSelectFarmer={onSelectFarmer}
             currentUserId={user.id}
           />
