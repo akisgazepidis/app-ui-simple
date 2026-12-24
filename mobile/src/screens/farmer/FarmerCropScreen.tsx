@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { formatDate } from "../../utils/date";
-import { batchQualityText } from "../../utils/batchLabels";
+import { batchClassText, packagingLabel } from "../../utils/batchLabels";
 import { Text } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -377,9 +377,15 @@ export default function FarmerCropScreen({
                           batch.harvest_date
                             ? `${t("harvestDatePrefix")} ${formatDate(batch.harvest_date)}`
                             : "",
-                          batch.quality_grade
-                            ? `${t("quality")}: ${batchQualityText(batch, t)}`
+                          batchClassText(batch, t)
+                            ? `${t("quality")}: ${batchClassText(batch, t)}`
                             : "",
+                        ],
+                        [
+                          batch.packaging_type
+                            ? `${t("packaging")}: ${packagingLabel(batch.packaging_type, t)}`
+                            : "",
+                          batch.size_label?.trim() ? `${t("size")}: ${batch.size_label.trim()}` : "",
                         ],
                       ]
                         .filter(([left, right]) => left || right)
