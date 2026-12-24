@@ -21,7 +21,7 @@ def seeded():
 
 
 def _farmer_in_hub(api, kg="3000.00"):
-    farmer = api.user("farmer")
+    farmer = api.seller("farmer")
     farm = api.c.post("/farms", headers=api.h(farmer), json={
         "name": "F", "region": "Αιτωλοακαρνανία", "latitude": 38.65, "longitude": 21.40}).json()
     assert farm["hub_id"] == 1
@@ -68,7 +68,7 @@ def test_unknown_area_is_refused_and_old_flat_fee_still_works(api, seeded):
 
 
 def test_farm_without_a_hub_is_charged_by_the_zone_of_the_area(api, seeded):
-    farmer = api.user("farmer")
+    farmer = api.seller("farmer")
     farm = api.c.post("/farms", headers=api.h(farmer), json={"name": "F", "region": "Αττική"}).json()
     b = api.c.post("/batches", headers=api.h(farmer), json={
         "farm_id": farm["id"], "product_name": "Πατάτες", "quality_grade": "GRADE_A",

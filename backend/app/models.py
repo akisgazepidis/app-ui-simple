@@ -125,6 +125,11 @@ class User(Base):
     seller_type: Mapped[str] = mapped_column(
         String(20), default="FARMER", server_default="FARMER", nullable=False
     )
+    # Phase 1: the seller sorts the harvest with their own sorter before listing it.
+    # Their declaration only (no proof); without it no new harvest can be listed.
+    has_sorter: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
     @property
     def is_verified(self) -> bool:

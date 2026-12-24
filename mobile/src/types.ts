@@ -15,6 +15,8 @@ export type Certification =
 export interface User {
   id: number;
   seller_type?: SellerType;
+  /** The seller declared their own sorter; required to list a harvest. */
+  has_sorter?: boolean;
   email: string;
   full_name: string;
   phone?: string | null;

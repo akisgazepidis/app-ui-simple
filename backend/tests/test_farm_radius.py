@@ -32,7 +32,7 @@ def test_distance_agrinio_athens_is_about_214_km_in_straight_line():
 
 
 def test_farm_inside_radius_gets_hub_and_can_sell(api, hub):
-    farmer = api.user("farmer")
+    farmer = api.seller("farmer")
     farm = _farm(api, farmer, latitude=38.70, longitude=21.45)
     assert farm["hub_id"] is not None
     r = api.c.post("/batches", headers=api.h(farmer), json={**BATCH, "farm_id": farm["id"]})
@@ -40,7 +40,7 @@ def test_farm_inside_radius_gets_hub_and_can_sell(api, hub):
 
 
 def test_farm_outside_radius_cannot_sell_until_location_is_corrected(api, hub):
-    farmer = api.user("farmer")
+    farmer = api.seller("farmer")
     farm = _farm(api, farmer, latitude=37.98, longitude=23.72, grower_name="Γιώργος")
     assert farm["hub_id"] is None and farm["grower_name"] == "Γιώργος"
     r = api.c.post("/batches", headers=api.h(farmer), json={**BATCH, "farm_id": farm["id"]})
@@ -54,7 +54,7 @@ def test_farm_outside_radius_cannot_sell_until_location_is_corrected(api, hub):
 
 
 def test_farm_without_location_is_not_blocked(api, hub):
-    farmer = api.user("farmer")
+    farmer = api.seller("farmer")
     farm = _farm(api, farmer)
     r = api.c.post("/batches", headers=api.h(farmer), json={**BATCH, "farm_id": farm["id"]})
     assert r.status_code == 201, r.text

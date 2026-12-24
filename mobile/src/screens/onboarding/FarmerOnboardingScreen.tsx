@@ -69,6 +69,7 @@ export default function FarmerOnboardingScreen({
   const [sellerType, setSellerType] = useState<SellerType>(user.seller_type ?? "FARMER");
   const [businessName, setBusinessName] = useState(user.business_name ?? "");
   const cooperative = sellerType === "COOPERATIVE";
+  const [hasSorter, setHasSorter] = useState(user.has_sorter ?? false);
   const [farmName, setFarmName] = useState("");
   const [altitude, setAltitude] = useState("");
   const [area, setArea] = useState("");
@@ -123,8 +124,8 @@ export default function FarmerOnboardingScreen({
 
   const sellerDetails = () =>
     cooperative
-      ? { seller_type: sellerType, business_name: businessName.trim() }
-      : { seller_type: sellerType };
+      ? { seller_type: sellerType, has_sorter: hasSorter, business_name: businessName.trim() }
+      : { seller_type: sellerType, has_sorter: hasSorter };
 
   const persistCurrentFarmIfEntered = async (): Promise<boolean> => {
     const cleanName = farmName.trim();
@@ -138,6 +139,10 @@ export default function FarmerOnboardingScreen({
 
     if (cooperative && !businessName.trim()) {
       throw new Error(t("cooperativeNameMissing"));
+    }
+
+    if (!hasSorter) {
+      throw new Error(t("sorterRequired"));
     }
 
     // Saved before the first farm: creating it turns the selling side on.
@@ -312,6 +317,23 @@ export default function FarmerOnboardingScreen({
             <Text style={styles.typeHint}>{t("cooperativeFarmsHint")}</Text>
           </View>
         ) : null}
+
+        <View style={styles.field}>
+          <Pressable
+            style={styles.labelRow}
+            onPress={() => setHasSorter((value) => !value)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: hasSorter }}
+          >
+            <Ionicons
+              name={hasSorter ? "checkbox" : "square-outline"}
+              size={22}
+              color={uiTheme.colors.primary}
+            />
+            <Text style={styles.label}>{t("sorterLabel")}</Text>
+          </Pressable>
+          <Text style={styles.typeHint}>{t("sorterHint")}</Text>
+        </View>
 
         {savedFarmsCount > 0 ? (
           <View style={styles.badge}>

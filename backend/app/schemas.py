@@ -34,6 +34,7 @@ class ProfileUpdate(BaseModel):
     # The photo is set only by uploading it (/profile/me/avatar), never as a link.
     onboarding_completed: bool | None = None
     seller_type: Literal["FARMER", "COOPERATIVE"] | None = None
+    has_sorter: bool | None = None
     delivery_address: str | None = Field(default=None, max_length=255)
     delivery_city: str | None = Field(default=None, max_length=120)
     delivery_postal_code: str | None = Field(default=None, max_length=20)
@@ -48,6 +49,7 @@ class UserResponse(BaseModel):
     role: UserRole
     farmer_enabled: bool = False
     seller_type: str = "FARMER"
+    has_sorter: bool = False
     business_name: str | None
     vat_number: str | None
     region: str | None

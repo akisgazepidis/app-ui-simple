@@ -44,7 +44,7 @@ def test_visible_products_are_not_hidden():
 
 
 def test_hidden_product_cannot_be_added(api):
-    farmer = api.user("farmer")
+    farmer = api.seller("farmer")
     farm = api.c.post(
         "/farms", headers=api.h(farmer), json={"name": "F", "region": "Αιτωλοακαρνανία"}
     ).json()

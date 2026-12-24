@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, View } from "react-native";
 import { Text, TextInput } from "../../components/FixedText";
 import BirthDateField from "../../components/BirthDateField";
 import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
@@ -36,6 +36,7 @@ export default function PersonalInfoScreen({ user, onSaved }: Props) {
   const [address, setAddress] = useState(user.delivery_address ?? "");
   const [city, setCity] = useState(user.delivery_city ?? "");
   const [postalCode, setPostalCode] = useState(user.delivery_postal_code ?? "");
+  const [hasSorter, setHasSorter] = useState(user.has_sorter ?? false);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -61,6 +62,7 @@ export default function PersonalInfoScreen({ user, onSaved }: Props) {
         delivery_address: clean(address),
         delivery_city: clean(city),
         delivery_postal_code: clean(postalCode),
+        ...(user.farmer_enabled ? { has_sorter: hasSorter } : {}),
       });
       onSaved(updated);
       Alert.alert(t("accountSavedTitle"), t("accountSaved"));
@@ -118,6 +120,17 @@ export default function PersonalInfoScreen({ user, onSaved }: Props) {
         onChange={setRegion}
         placeholder={t("regionalUnitPlaceholder")}
       />
+
+      {user.farmer_enabled ? (
+        <>
+          <Text style={s.section}>{t("sorterSection")}</Text>
+          <View style={[s.row, { alignItems: "center" }]}>
+            <Text style={[s.label, s.grow]}>{t("sorterLabel")}</Text>
+            <Switch value={hasSorter} onValueChange={setHasSorter} accessibilityLabel={t("sorterLabel")} />
+          </View>
+          <Text style={s.hint}>{t("sorterHint")}</Text>
+        </>
+      ) : null}
 
       <Text style={s.section}>{t("accountDeliverySection")}</Text>
       <TextInput

@@ -326,6 +326,8 @@ def update_my_profile(
                 status_code=409,
                 detail="Ο τύπος πωλητή δεν αλλάζει μετά την επαλήθευση. Επικοινώνησε μαζί μας.",
             )
+    if "has_sorter" in updates and updates["has_sorter"] is None:
+        del updates["has_sorter"]
     for field, value in updates.items():
         setattr(current_user, field, value)
 
@@ -649,6 +651,13 @@ def create_batch(
 ):
     if not current_user.farmer_enabled:
         raise HTTPException(status_code=403, detail="Only farmers can create batches")
+    if not current_user.has_sorter:
+        # Phase 1: harvests are listed after the seller's own sorting, with real kilos.
+        raise HTTPException(
+            status_code=409,
+            detail="Για να βάλεις σοδειά πρέπει να δηλώσεις ότι έχεις δικό σου διαλογέα "
+                   "(Ρυθμίσεις → Προσωπικά στοιχεία).",
+        )
     # Locked so two harvests added at once can't get the same lot number.
     farm = db.execute(select(Farm).where(Farm.id == payload.farm_id).with_for_update()).scalar_one_or_none()
     if not farm or farm.owner_id != current_user.id:

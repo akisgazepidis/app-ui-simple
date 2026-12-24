@@ -9,7 +9,7 @@ from tests.test_purchase_and_rbac import DELIVERY
 
 
 def _order(api, buyer):
-    farmer = api.user("farmer")
+    farmer = api.seller("farmer")
     farm = api.c.post("/farms", headers=api.h(farmer), json={"name": "F", "region": "Αττική"}).json()
     b = api.c.post("/batches", headers=api.h(farmer), json={
         "farm_id": farm["id"], "product_name": "Πατάτες", "quality_grade": "GRADE_A",

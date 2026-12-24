@@ -122,8 +122,15 @@ class Api:
     def h(user):
         return {"Authorization": f"Bearer {user['token']}"}
 
+    def seller(self, label="farmer"):
+        """A user who has declared their own sorter, so they can list harvests."""
+        user = self.user(label)
+        r = self.c.patch("/profile/me", headers=self.h(user), json={"has_sorter": True})
+        assert r.status_code == 200, r.text
+        return user
+
     def farmer_with_batch(self, kg="200.00", min_kg="30.00", price="1.00", product="Πορτοκάλια"):
-        farmer = self.user("farmer")
+        farmer = self.seller("farmer")
         r = self.c.post(
             "/farms", headers=self.h(farmer), json={"name": "Farm", "region": "Αιτωλοακαρνανία"}
         )
