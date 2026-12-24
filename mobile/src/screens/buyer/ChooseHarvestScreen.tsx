@@ -6,10 +6,10 @@ import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdow
 import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
 import type { Batch } from "../../types";
+import { formatDate } from "../../utils/date";
 import {
   batchClassText,
   harvestGroups,
-  harvestLabel,
   qualityGroups,
   sizeInline,
 } from "../../utils/batchLabels";
@@ -79,7 +79,8 @@ export default function ChooseHarvestScreen({
 
   const harvestText = (key: string) => {
     const h = harvests.find((item) => item.key === key);
-    return h ? harvestLabel({ harvest_date: h.harvestDate }, t) : "";
+    // The label above already says «Συγκομιδή»: the choice is the date alone.
+    return h?.harvestDate ? formatDate(h.harvestDate) : "";
   };
   const qualityText = (key: string) => {
     const group = qualities.find((item) => item.key === key);
