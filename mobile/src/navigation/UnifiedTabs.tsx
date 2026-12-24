@@ -29,7 +29,6 @@ const firstTab = (mode: AppMode): ScreenKey => (mode === "farmer" ? "farm" : "ho
 interface UnifiedTabsProps {
   user: User;
   onSelectProduct: (item: CatalogSearchItem) => void;
-  onSelectBatch: (batchId: number) => void;
   /** A product of one farmer: choose harvest, quality and size before buying. */
   onChooseHarvest: (batches: Batch[], initialBatchId?: number) => void;
   onSelectFarmer: (farmerId: number, farmId?: number | null) => void;
@@ -61,7 +60,6 @@ interface UnifiedTabsProps {
 export default function UnifiedTabs({
   user,
   onSelectProduct,
-  onSelectBatch,
   onChooseHarvest,
   onSelectFarmer,
   onOpenProfile,
@@ -148,6 +146,7 @@ export default function UnifiedTabs({
     setSelectedHarvestProduct(null);
   };
   const handledInitialTabRequest = useRef<number | null>(null);
+  const focusedOnce = useRef(false);
   // Farm to scroll to, only for the visit right after adding a product.
   // Cleared when the user leaves the farm tab, so later visits start at
   // the top like normal.
@@ -171,9 +170,12 @@ export default function UnifiedTabs({
         return;
       }
 
-      if (initialTabRequestId === undefined) {
+      // Only on the first visit: coming back from a pushed screen (a farmer's
+      // profile, the cart) keeps the tab and the results the user left.
+      if (initialTabRequestId === undefined && !focusedOnce.current) {
         setActiveScreen(firstTab(modeRef.current));
       }
+      focusedOnce.current = true;
     }, [initialTab, initialTabRequestId, initialFarmId, setMode])
   );
 
@@ -265,7 +267,6 @@ export default function UnifiedTabs({
             user={user}
             onSelectFarmer={onSelectFarmer}
             onSelectProduct={onSelectProduct}
-            onSelectBatch={onSelectBatch}
             onOpenProfile={onOpenProfile}
             onLogout={onLogout}
             onOpenCart={onOpenCart}
@@ -308,7 +309,6 @@ export default function UnifiedTabs({
         {activeScreen === "harvests" ? (
           <FarmerCropScreen
             farmerId={user.id}
-            onSelectBatch={onSelectBatch}
             onEditBatch={onEditBatch}
           />
         ) : null}

@@ -25,7 +25,6 @@ const TAB_GAP = 6;
 interface FarmerCropScreenProps {
   farmerId: number;
   initialFarmId?: number | null;
-  onSelectBatch?: (batchId: number) => void;
   onEditBatch?: (batch: Batch) => void;
   onOpenSettings?: () => void;
 }

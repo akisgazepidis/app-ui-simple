@@ -37,7 +37,6 @@ import { uiTheme } from "../../theme/uiTheme";
 interface BuyerCatalogScreenProps {
   user: User;
   onSelectProduct: (item: CatalogSearchItem) => void;
-  onSelectBatch?: (batchId: number) => void;
   onSelectFarmer?: (farmerId: number, farmId?: number | null) => void;
   onOpenProfile?: () => void;
   onLogout: () => void | Promise<void>;
@@ -73,7 +72,6 @@ function getInitials(name?: string | null, fallback = "ΠΡ"): string {
 export default function BuyerCatalogScreen({
   user,
   onOpenProfile,
-  onSelectBatch,
   onSelectHarvestProduct,
   onSelectFarmer,
   onLogout,

@@ -22,7 +22,6 @@ import FarmerCropScreen from "./src/screens/farmer/FarmerCropScreen";
 import AddProductScreen from "./src/screens/farmer/AddProductScreen";
 import AddBatchScreen from "./src/screens/farmer/AddBatchScreen";
 import SettingsScreen from "./src/screens/shared/SettingsScreen";
-import BatchDetailScreen from "./src/screens/shared/BatchDetailScreen";
 import ChooseHarvestScreen from "./src/screens/buyer/ChooseHarvestScreen";
 import LoginScreen from "./src/screens/shared/LoginScreen";
 import WelcomeTourScreen from "./src/screens/onboarding/WelcomeTourScreen";
@@ -79,7 +78,6 @@ type RootStackParamList = {
     product?: Product;
     batch?: Batch;
   };
-  BatchDetail: { batchId: number };
   /** Harvest, quality and size of one product of one farmer, before the purchase. */
   ChooseHarvest: { batches: Batch[]; initialBatchId?: number };
   Cart: undefined;
@@ -342,9 +340,6 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   onSelectProduct={(item) =>
                     navigation.navigate("ProductDetail", { item })
                   }
-                  onSelectBatch={(batchId) =>
-                    navigation.navigate("BatchDetail", { batchId })
-                  }
                   onChooseHarvest={(batches, initialBatchId) =>
                     navigation.navigate("ChooseHarvest", { batches, initialBatchId })
                   }
@@ -405,11 +400,6 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                   isOwner={params.isOwner}
                   onBack={() => navigation.goBack()}
                   onOpenReviews={(farmerId) => navigation.navigate("Reviews", { farmerId })}
-                  onSelectBatch={
-                    params.isOwner
-                      ? undefined
-                      : (batchId) => navigation.navigate("BatchDetail", { batchId })
-                  }
                   onChooseHarvest={
                     params.isOwner
                       ? undefined
@@ -445,9 +435,6 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                 <FarmerCropScreen
                   farmerId={params.farmerId}
                   initialFarmId={params.initialFarmId}
-                  onSelectBatch={(batchId) => {
-                    navigation.navigate("BatchDetail", { batchId });
-                  }}
                   onEditBatch={(batch) => {
                     navigation.navigate("AddBatch", {
                       farmId: batch.farm_id,
@@ -544,24 +531,6 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
                       initialTabRequestId: Date.now(),
                     });
                   }}
-                />
-              );
-            }}
-          </Stack.Screen>
-
-          <Stack.Screen
-            name="BatchDetail"
-            // Back to where the buyer came from: the filtered harvests or the farmer's profile.
-            options={({ navigation }) => backToPrevious(navigation, t("screenBatchDetailTitle"))}
-          >
-            {({ navigation, route }) => {
-              const params =
-                route.params as RootStackParamList["BatchDetail"];
-
-              return (
-                <BatchDetailScreen
-                  batchId={params.batchId}
-                  onAdded={() => navigation.goBack()}
                 />
               );
             }}

@@ -19,7 +19,7 @@ import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchClassText, batchQualityText, harvestGroups, harvestLabel, qualityGroups, sizeRange } from "../../utils/batchLabels";
+import { batchClassText, harvestGroups, qualityGroups, sizeRange } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -60,9 +60,7 @@ interface FarmerProfileScreenProps {
   onOpenSettings?: () => void;
   /** Shown as a round back button over the cover photo. */
   onBack?: () => void;
-  /** Buyers: open a lot to buy it. Shows the open lots under each product. */
-  onSelectBatch?: (batchId: number) => void;
-  /** "+" on a product: choose its harvest, quality and size on their own screen. */
+  /** Buyers: "+" on a product chooses its harvest, quality, size and quantity on their own screen. */
   onChooseHarvest?: (batches: Batch[]) => void;
   /** Given only on the farmer's own tab: shows the buyer/farmer switch. */
   mode?: AppMode;
@@ -79,7 +77,6 @@ export default function FarmerProfileScreen({
   onNavigateAddProduct,
   onNavigateAddBatch,
   onOpenSettings,
-  onSelectBatch,
   onChooseHarvest,
   onBack,
   mode,
@@ -135,7 +132,7 @@ export default function FarmerProfileScreen({
   const [editFarmArea, setEditFarmArea] = useState("");
 
   // Lots buyers can buy, shown under each product.
-  const showLots = !isOwner && (!!onChooseHarvest || !!onSelectBatch);
+  const showLots = !isOwner && !!onChooseHarvest;
   const [openBatches, setOpenBatches] = useState<Batch[]>([]);
   useEffect(() => {
     if (!showLots) return;
@@ -154,28 +151,9 @@ export default function FarmerProfileScreen({
     };
   }, [showLots, farmerId]);
 
-  /** "+": open the lot to choose the quantity; with several lots, ask which. */
-  const handleAddLot = (product: Product, lots: Batch[]) => {
-    if (onChooseHarvest) {
-      onChooseHarvest(lots);
-      return;
-    }
-    if (!onSelectBatch) return;
-    if (lots.length === 1) {
-      onSelectBatch(lots[0].id);
-      return;
-    }
-    // The harvest date only helps when the choice spans more than one harvest.
-    const severalHarvests = new Set(lots.map((lot) => lot.harvest_date)).size > 1;
-    Alert.alert(product.name, t("chooseLot"), [
-      ...lots.map((lot) => ({
-        text: `${batchQualityText(lot, t) || t("batch")}${severalHarvests && lot.harvest_date ? ` · ${harvestLabel(lot, t)}` : ""} · ${Number(
-          lot.remaining_quantity_kg
-        )} kg · ${Number(lot.starting_price_per_kg).toFixed(2)} €/kg`,
-        onPress: () => onSelectBatch(lot.id),
-      })),
-      { text: t("cancel"), style: "cancel" as const },
-    ]);
+  /** "+" or the product icon: choose harvest, quality, size and quantity. */
+  const handleAddLot = (_product: Product, lots: Batch[]) => {
+    onChooseHarvest?.(lots);
   };
 
   const lotsFor = (farmId: number, product: Product) =>
