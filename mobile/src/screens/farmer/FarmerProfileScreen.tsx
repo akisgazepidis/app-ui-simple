@@ -19,7 +19,7 @@ import { useLanguage, type TranslationKey } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchClassText, batchQualityText, harvestGroups, harvestLabel, qualityGroups, sizeInline } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, harvestGroups, harvestLabel, qualityGroups, sizeRange } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -1586,9 +1586,7 @@ export default function FarmerProfileScreen({
 function LotSummary({ lots, t }: { lots: Batch[]; t: (key: TranslationKey) => string }) {
   const ordered = harvestGroups(lots).flatMap((harvest) => harvest.lots);
   const qualities = qualityGroups(ordered).map((group) => batchClassText(group.lots[0], t)).filter(Boolean);
-  const sizes = [...new Set(ordered.map((lot) => lot.size_label?.trim()).filter(Boolean) as string[])]
-    .sort((a, b) => parseFloat(a.replace(/[^0-9.]/g, " ")) - parseFloat(b.replace(/[^0-9.]/g, " ")))
-    .map((label) => sizeInline(label, t));
+  const sizes = sizeRange(ordered.map((lot) => lot.size_label), t);
   const kg = ordered.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
   const prices = ordered.map((lot) => Number(lot.starting_price_per_kg));
   const low = Math.min(...prices);
@@ -1596,15 +1594,24 @@ function LotSummary({ lots, t }: { lots: Batch[]; t: (key: TranslationKey) => st
   return (
     <View style={styles.lotSummary}>
       {qualities.length ? (
-        <Text style={styles.lotLine}>
-          <Text style={styles.lotLabel}>{t("qualitiesLabel")}: </Text>
-          {qualities.join(" · ")}
-        </Text>
+        // Static chips: they show what is on sale; choosing happens after "+".
+        <View style={styles.qualityChips}>
+          {qualities.map((quality) => (
+            <View key={quality} style={styles.qualityChip}>
+              <Text style={styles.qualityChipText}>{quality}</Text>
+            </View>
+          ))}
+        </View>
       ) : null}
-      {sizes.length ? (
+      {sizes ? (
         <Text style={styles.lotLine}>
-          <Text style={styles.lotLabel}>{t("sizesLabel")}: </Text>
-          {sizes.join(" · ")}
+          <Text style={styles.lotLabel}>
+            {t("sizesLabel")}
+            {sizes.unit ? ` (${sizes.unit})` : ""}:{" "}
+          </Text>
+          {sizes.from === sizes.to
+            ? `${sizes.from}`
+            : t("rangeFromTo").replace("{from}", String(sizes.from)).replace("{to}", String(sizes.to))}
         </Text>
       ) : null}
       <Text style={styles.lotLine}>
@@ -2045,6 +2052,25 @@ const styles = StyleSheet.create({
   lotSummary: {
     marginTop: 10,
     gap: 3,
+  },
+  qualityChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginBottom: 2,
+  },
+  qualityChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(21, 128, 61, 0.35)",
+    backgroundColor: uiTheme.colors.primarySoft,
+  },
+  qualityChipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: uiTheme.colors.primary,
   },
   lotLine: {
     fontSize: 14,

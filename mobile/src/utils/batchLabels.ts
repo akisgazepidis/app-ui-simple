@@ -60,6 +60,32 @@ export function sizeInline(label: string | null | undefined, t: (key: Translatio
   return unit === "size" ? value : `${value} ${t(unit).toLocaleLowerCase("el-GR")}`;
 }
 
+/** The sizes of several categories as one range: unit "mm" (or "καρποί/kg"), from 60 to 75.
+ * Open ends ("έως 180", "261+") count with the number they carry. Null when there is no size. */
+export function sizeRange(
+  labels: (string | null | undefined)[],
+  t: (key: TranslationKey) => string
+): { unit: string; from: number; to: number } | null {
+  const numbers: number[] = [];
+  let unit = "";
+  for (const raw of labels) {
+    const label = raw?.trim();
+    if (!label) continue;
+    const parts = sizeParts(label);
+    if (!unit) {
+      unit =
+        parts.unit === "size"
+          ? (/([a-zA-Zα-ωΑ-Ω]+)\s*$/.exec(parts.value)?.[1] ?? "")
+          : t(parts.unit).toLocaleLowerCase("el-GR");
+    }
+    for (const match of parts.value.matchAll(/\d+(?:[.,]\d+)?/g)) {
+      numbers.push(Number(match[0].replace(",", ".")));
+    }
+  }
+  if (numbers.length === 0) return null;
+  return { unit, from: Math.min(...numbers), to: Math.max(...numbers) };
+}
+
 /** The size line of a batch: "Καρποί/kg: 181–200" for sizes counted in fruits, else "Μέγεθος: 75–80 mm". */
 export function batchSizeText(
   batch: { size_label?: string | null },
