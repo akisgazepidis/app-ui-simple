@@ -23,9 +23,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
 import {
   checkPurchaseQuantity,
-  defaultPurchaseQuantity,
   describePurchaseQuantityError,
-  isLeftoverBatch,
 } from "../../utils/purchaseRules";
 
 interface ProductDetailScreenProps {
@@ -66,7 +64,7 @@ export default function ProductDetailScreen({
 
         if (matching.length > 0) {
           setSelectedBatchId(matching[0].id);
-          setQuantityKg(String(defaultPurchaseQuantity(matching[0])));
+          setQuantityKg("");
         }
       } catch {
         setBatches([]);
@@ -83,7 +81,7 @@ export default function ProductDetailScreen({
 
   const handleSelectBatch = (batch: Batch) => {
     setSelectedBatchId(batch.id);
-    setQuantityKg(String(defaultPurchaseQuantity(batch)));
+    setQuantityKg("");
   };
 
   const handleAddToCart = () => {
@@ -184,10 +182,7 @@ export default function ProductDetailScreen({
                   </View>
 
                   <Text style={styles.batchMeta}>
-                    {t("available")}: {buyableKg(batch)} kg •{" "}
-                    {isLeftoverBatch(batch)
-                      ? t("leftoverWholeOnly")
-                      : `${t("minOrder")}: ${Number(batch.min_order_kg)} kg`}
+                    {t("available")}: {buyableKg(batch)} kg
                   </Text>
                 </Pressable>
               );
@@ -206,7 +201,7 @@ export default function ProductDetailScreen({
             keyboardType="decimal-pad"
             placeholder={
               selectedBatch
-                ? `${t("minimum")} ${defaultPurchaseQuantity(selectedBatch)} kg`
+                ? `${t("available")}: ${buyableKg(selectedBatch)} kg`
                 : t("exampleQuantity")
             }
           />

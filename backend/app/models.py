@@ -279,7 +279,8 @@ class HarvestBatch(Base):
     packaging_type: Mapped[PackagingType] = mapped_column(Enum(PackagingType), nullable=False)
     total_quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     remaining_quantity_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
-    min_order_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    # No longer used (decision 24/12: the platform minimum per centre is the only minimum).
+    min_order_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     starting_price_per_kg: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     harvest_date: Mapped[date] = mapped_column(Date, nullable=False)
     # Lot number within its harvest season, per farm and product

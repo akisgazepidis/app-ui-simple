@@ -202,7 +202,8 @@ class BatchCreate(BaseModel):
     size_label: str | None = Field(default=None, max_length=50)
     packaging_type: PackagingType
     total_quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
-    min_order_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    # Older app versions still send it; ignored (decision 24/12: no minimum per harvest).
+    min_order_kg: Decimal | None = None
     starting_price_per_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     harvest_date: date
 
@@ -224,9 +225,6 @@ class HarvestCreate(BaseModel):
     variety: str | None = Field(default=None, max_length=100)
     packaging_type: PackagingType
     harvest_date: date
-    # Kept until the minimum order is discussed (checklist task 24/12); a category with
-    # fewer kilos takes its own kilos as its minimum.
-    min_order_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     categories: list[HarvestCategoryIn] = Field(min_length=1, max_length=12)
 
 
@@ -235,7 +233,6 @@ class BatchUpdate(BaseModel):
     quality_grade: QualityGrade | None = None
     packaging_type: PackagingType | None = None
     total_quantity_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
-    min_order_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     starting_price_per_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     harvest_date: date | None = None
     
@@ -254,7 +251,6 @@ class BatchResponse(BaseModel):
     packaging_type: PackagingType
     total_quantity_kg: Decimal
     remaining_quantity_kg: Decimal
-    min_order_kg: Decimal
     starting_price_per_kg: Decimal
     harvest_date: date
     status: BatchStatus

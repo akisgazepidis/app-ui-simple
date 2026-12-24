@@ -98,9 +98,6 @@ export default function AddBatchScreen({
   const [totalQuantityKg, setTotalQuantityKg] = useState(
     toInputValue(batch?.total_quantity_kg)
   );
-  const [minOrderKg, setMinOrderKg] = useState(
-    toInputValue(batch?.min_order_kg)
-  );
   const [startingPricePerKg, setStartingPricePerKg] = useState(
     toInputValue(batch?.starting_price_per_kg)
   );
@@ -164,11 +161,6 @@ export default function AddBatchScreen({
       Alert.alert(t("error"), t("invalidDateFormat"));
       return;
     }
-    const minimumQuantity = Number(minOrderKg.trim());
-    if (!minimumQuantity || minimumQuantity <= 0) {
-      Alert.alert(t("error"), t("invalidMinOrder"));
-      return;
-    }
     const classBased = !!standard && standard.classes.length > 0;
     for (const [index, row] of categories.entries()) {
       const prefix = `${t("categoryTitle")} ${index + 1}: `;
@@ -199,7 +191,6 @@ export default function AddBatchScreen({
         variety: product.variety ?? null,
         packaging_type: packagingType,
         harvest_date: date,
-        min_order_kg: minimumQuantity,
         categories: categories.map((row) => ({
           ...(classBased
             ? { quality_class: row.quality! }
@@ -221,9 +212,6 @@ export default function AddBatchScreen({
 
   const handleUpdate = async () => {
     const quantity = Number(totalQuantityKg.trim());
-    const minimumQuantity = Number(
-      minOrderKg.trim() || totalQuantityKg.trim()
-    );
     const price = Number(startingPricePerKg.trim());
     const date = parseDisplayDate(harvestDate);
 
@@ -237,15 +225,6 @@ export default function AddBatchScreen({
         t("error"),
         `${t("quantityBelowSold")} ${soldQuantityKg} kg.`
       );
-      return;
-    }
-
-    if (
-      !minimumQuantity ||
-      minimumQuantity <= 0 ||
-      minimumQuantity > quantity
-    ) {
-      Alert.alert(t("error"), t("invalidMinOrder"));
       return;
     }
 
@@ -273,7 +252,6 @@ export default function AddBatchScreen({
         ...(classBased ? {} : { quality_grade: qualityGrade! }),
         packaging_type: packagingType,
         total_quantity_kg: quantity,
-        min_order_kg: minimumQuantity,
         starting_price_per_kg: price,
         harvest_date: date,
       });
@@ -346,14 +324,6 @@ export default function AddBatchScreen({
           onChangeText={(text) => setStartingPricePerKg(sanitizeDecimalInput(text))}
           keyboardType="decimal-pad"
         />
-        <Text style={styles.label}>{t("minOrderKg")}</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="20"
-          value={minOrderKg}
-          onChangeText={(text) => setMinOrderKg(sanitizeDecimalInput(text))}
-          keyboardType="decimal-pad"
-        />
 
         {!standard || standard.classes.length === 0 ? (
           <>
@@ -392,15 +362,6 @@ export default function AddBatchScreen({
           placeholder="8-12-2026"
           minimumDate={new Date(2000, 0, 1)}
         />
-        <Text style={styles.label}>{t("minOrderKg")}</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="20"
-          value={minOrderKg}
-          onChangeText={(text) => setMinOrderKg(sanitizeDecimalInput(text))}
-          keyboardType="decimal-pad"
-        />
-        <Text style={styles.hint}>{t("minOrderCategoryHint")}</Text>
 
         <Text style={styles.sectionTitle}>{t("categoriesTitle")}</Text>
         <Text style={styles.hint}>{t("categoriesHint")}</Text>

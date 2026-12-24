@@ -49,7 +49,6 @@ function groupIntoParcels(items: CartItem[]): Parcel[] {
 
 const stockOf = (item: CartItem) => ({
   remaining_quantity_kg: item.remainingKg,
-  min_order_kg: item.minOrderKg,
 });
 
 export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {

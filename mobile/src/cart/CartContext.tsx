@@ -27,7 +27,6 @@ export interface CartItem {
   farmerId?: number | null;
   pricePerKg: number;
   quantityKg: number;
-  minOrderKg: number;
   remainingKg: number;
   /** False once the lot is sold out or closed. */
   available: boolean;
@@ -62,7 +61,6 @@ export function cartItemFromBatch(batch: Batch, quantityKg: number): CartItem {
     farmerId: batch.farmer_id,
     pricePerKg: Number(batch.starting_price_per_kg),
     quantityKg,
-    minOrderKg: Number(batch.min_order_kg),
     remainingKg: buyableKg(batch),
     available: batch.status === "OPEN" && buyableKg(batch) > 0,
   };

@@ -8,13 +8,12 @@ def _farm(api, seller):
     return r.json()["id"]
 
 
-def _harvest(farm_id, categories, product="Μήλα", min_kg="30"):
+def _harvest(farm_id, categories, product="Μήλα"):
     return {
         "farm_id": farm_id,
         "product_name": product,
         "packaging_type": "CRATE",
         "harvest_date": date.today().isoformat(),
-        "min_order_kg": min_kg,
         "categories": categories,
     }
 
@@ -36,8 +35,8 @@ def test_harvest_with_three_categories(api):
     # one lot number for the whole harvest
     assert len({c["lot_number"] for c in cats}) == 1
     assert all(c["harvest_id"] == body["id"] for c in cats)
-    # a category below the minimum is bought whole
-    assert cats[2]["min_order_kg"] == "20.00"
+    # no minimum per harvest (decision 24/12)
+    assert "min_order_kg" not in cats[2]
 
     again = api.c.get(f"/harvests/{body['id']}").json()
     assert len(again["categories"]) == 3

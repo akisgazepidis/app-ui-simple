@@ -109,7 +109,6 @@ export interface Batch {
   remaining_quantity_kg: number;
   /** The harvest this category belongs to (none on older harvests of one category). */
   harvest_id?: number | null;
-  min_order_kg: number;
   starting_price_per_kg: number;
   status: string;
   /** Lot number within its harvest season, per farm and product. */

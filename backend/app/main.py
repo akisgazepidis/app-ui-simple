@@ -675,12 +675,10 @@ def create_batch(
 ):
     """A harvest of one category (older app versions)."""
     _farm_for_new_harvest(db, current_user, payload.farm_id, payload.product_name)
-    if payload.min_order_kg > payload.total_quantity_kg:
-        raise HTTPException(status_code=400, detail="min_order_kg cannot exceed total_quantity_kg")
 
     quality = _resolve_quality(payload)
     batch = HarvestBatch(
-        **{**payload.model_dump(), **quality},
+        **{**payload.model_dump(exclude={"min_order_kg"}), **quality},
         remaining_quantity_kg=payload.total_quantity_kg,
         status=BatchStatus.OPEN,
     )
@@ -741,8 +739,6 @@ def create_harvest(
             size_label=category.size_label,
             packaging_type=payload.packaging_type,
             total_quantity_kg=category.total_quantity_kg,
-            # A category smaller than the minimum is bought whole.
-            min_order_kg=min(payload.min_order_kg, category.total_quantity_kg),
             starting_price_per_kg=category.price_per_kg,
             harvest_date=payload.harvest_date,
         )
@@ -755,7 +751,7 @@ def create_harvest(
         seen.add(key)
 
         batch = HarvestBatch(
-            **{**as_batch.model_dump(), **quality},
+            **{**as_batch.model_dump(exclude={"min_order_kg"}), **quality},
             remaining_quantity_kg=category.total_quantity_kg,
             status=BatchStatus.OPEN,
         )
@@ -816,9 +812,6 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
     old_product, old_date = batch.product_name, batch.harvest_date
     for field, value in updates.items():
         setattr(batch, field, value)
-
-    if batch.min_order_kg > batch.total_quantity_kg:
-        raise HTTPException(400, "min_order_kg cannot exceed total_quantity_kg")
 
     # A new product or date may move the harvest to another season.
     if batch.product_name != old_product or batch.harvest_date != old_date:

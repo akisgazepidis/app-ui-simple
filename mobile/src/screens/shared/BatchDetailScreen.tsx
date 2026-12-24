@@ -22,9 +22,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
 import {
   checkPurchaseQuantity,
-  defaultPurchaseQuantity,
   describePurchaseQuantityError,
-  isLeftoverBatch,
 } from "../../utils/purchaseRules";
 
 interface BatchDetailScreenProps {
@@ -49,7 +47,7 @@ export default function BatchDetailScreen({
 
   const chooseCategory = (category: Batch) => {
     setBatch(category);
-    setQuantityKg(String(defaultPurchaseQuantity(category)));
+    setQuantityKg("");
   };
 
   useEffect(() => {
@@ -57,7 +55,7 @@ export default function BatchDetailScreen({
       try {
         const data = await api.getBatch(batchId);
         setBatch(data);
-        setQuantityKg(String(defaultPurchaseQuantity(data)));
+
         if (data.harvest_id) {
           const harvest = await api.getHarvest(data.harvest_id).catch(() => null);
           const open = (harvest?.categories ?? []).filter(
@@ -176,7 +174,7 @@ export default function BatchDetailScreen({
             value={quantityKg}
             onChangeText={(text) => setQuantityKg(sanitizeDecimalInput(text))}
             keyboardType="decimal-pad"
-            placeholder={`${t("minimum")} ${defaultPurchaseQuantity(batch)} kg`}
+            placeholder={`${t("available")}: ${Number(batch.remaining_quantity_kg)} kg`}
           />
 
           <View style={styles.subtotalRow}>
@@ -231,14 +229,6 @@ export default function BatchDetailScreen({
             <Text style={styles.value}>{batch.remaining_quantity_kg} kg</Text>
           </View>
 
-          <View style={styles.infoRow}>
-            <Text style={styles.label}>{t("minOrder")}:</Text>
-            <Text style={styles.value}>
-              {isLeftoverBatch(batch)
-                ? t("leftoverWholeOnly")
-                : `${Number(batch.min_order_kg)} kg`}
-            </Text>
-          </View>
 
           {batch.quality_grade ? (
             <View style={styles.infoRow}>
