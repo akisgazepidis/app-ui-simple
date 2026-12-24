@@ -1225,9 +1225,16 @@ export default function FarmerProfileScreen({
                   return (
                     <React.Fragment key={product.id}>
                     <View style={styles.productRow}>
-                      <View style={styles.productIconBox}>
+                      {/* Tapping the fruit does what "+" does: choose harvest, quality and size. */}
+                      <Pressable
+                        style={styles.productIconBox}
+                        disabled={!showLots || lotsFor(farm.id, product).length === 0}
+                        onPress={() => handleAddLot(product, lotsFor(farm.id, product))}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t("addToCart")}: ${product.name}`}
+                      >
                         <ProductIcon name={product.name} style={styles.productIconText} />
-                      </View>
+                      </Pressable>
 
                       <View style={styles.productTextCol}>
                         <View style={styles.productHeadRow}>
