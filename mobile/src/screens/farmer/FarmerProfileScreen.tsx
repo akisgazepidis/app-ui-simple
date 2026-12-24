@@ -2079,7 +2079,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   harvestTitle: {
-    marginTop: 10,
+    marginTop: 18,
     fontSize: 13,
     fontWeight: "700",
     color: uiTheme.colors.muted,
