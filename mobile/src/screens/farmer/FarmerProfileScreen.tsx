@@ -1386,7 +1386,7 @@ export default function FarmerProfileScreen({
                             )} ${product.name}`}
                           >
                             <Ionicons
-                              name="leaf-outline"
+                              name="add-circle-outline"
                               size={27}
                               color={uiTheme.colors.primary}
                             />
