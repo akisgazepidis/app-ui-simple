@@ -53,8 +53,6 @@ interface OrderCardProps {
   onScanDelivery?: (order: BuyerOrder) => void;
   /** Buyer: something is wrong with the order (on its way or delivered). */
   onReportProblem?: (order: BuyerOrder) => void;
-  /** Buyer: cancel a reservation that has not reached the centre yet. */
-  onCancel?: (order: BuyerOrder) => void;
 }
 
 const IN_TRANSIT_SHIPMENTS = new Set(["DROPPED_OFF", "OUT_FOR_DELIVERY", "DELIVERED"]);
@@ -68,7 +66,6 @@ export default function OrderCard({
   onHandToCourier,
   onScanDelivery,
   onReportProblem,
-  onCancel,
 }: OrderCardProps) {
   const { t } = useLanguage();
   const status = getStatusInfo(order);
@@ -90,8 +87,6 @@ export default function OrderCard({
     isOpen &&
     order.status !== "COMPLETED" &&
     IN_TRANSIT_SHIPMENTS.has(order.shipment_status ?? "");
-  const canCancel =
-    perspective === "buyer" && !!onCancel && "can_cancel" in order && !!order.can_cancel;
   const counterparty =
     perspective === "farmer" && "buyer_name" in order
       ? `${t("customer")}: ${order.buyer_business_name || order.buyer_name}`
@@ -188,17 +183,6 @@ export default function OrderCard({
         >
           <Ionicons name="scan-outline" size={20} color="#ffffff" />
           <Text style={styles.actionBtnText}>{t("receivedScan")}</Text>
-        </Pressable>
-      ) : null}
-
-      {canCancel ? (
-        <Pressable
-          style={({ pressed }) => [styles.reportBtn, pressed && styles.actionBtnPressed]}
-          onPress={() => onCancel?.(order as BuyerOrder)}
-          accessibilityRole="button"
-        >
-          <Ionicons name="close-circle-outline" size={18} color="#b91c1c" />
-          <Text style={styles.reportBtnText}>{t("cancelReservation")}</Text>
         </Pressable>
       ) : null}
 

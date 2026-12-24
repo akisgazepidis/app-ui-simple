@@ -7,16 +7,11 @@ import type { TranslationKey } from "../i18n/LanguageContext";
  * True when what is left of a harvest is smaller than its minimum order.
  * Such a leftover can only be bought whole, or it could never be sold.
  */
-type Stock = Pick<Batch, "remaining_quantity_kg" | "min_order_kg"> & {
-  buyable_quantity_kg?: Batch["buyable_quantity_kg"];
-};
+type Stock = Pick<Batch, "remaining_quantity_kg" | "min_order_kg">;
 
-/** Kilograms a buyer can buy: the visible share of the estimate, or all that is left on older answers. */
+/** Kilograms a buyer can buy: all that is left (the seller lists after sorting). */
 export function buyableKg(batch: Stock): number {
-  const buyable = batch.buyable_quantity_kg;
-  return buyable === undefined || buyable === null
-    ? Number(batch.remaining_quantity_kg)
-    : Number(buyable);
+  return Number(batch.remaining_quantity_kg);
 }
 
 export function isLeftoverBatch(batch: Stock): boolean {

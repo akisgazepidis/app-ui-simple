@@ -158,7 +158,6 @@ class Hub(Base):
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
-    operator_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -262,11 +261,6 @@ class HarvestBatch(Base):
     # (see app/harvest_seasons.py).
     lot_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     season_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    # Weighing and sorting at the collection centre (phase 1): kilos received, kilos left after sorting.
-    received_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
-    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    sorted_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
-    sorting_closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     season_label: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[BatchStatus] = mapped_column(Enum(BatchStatus), default=BatchStatus.OPEN, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -336,8 +330,6 @@ class Order(Base):
     delivery_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     delivery_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_area_id: Mapped[int | None] = mapped_column(ForeignKey("delivery_areas.id"), nullable=True)
-    # A reservation can be cancelled by the buyer until the harvest reaches the centre (see app/reservations.py).
-    is_reservation: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
     batch: Mapped["HarvestBatch"] = relationship(back_populates="orders")
     buyer: Mapped["User"] = relationship(back_populates="orders")

@@ -105,8 +105,6 @@ export interface Batch {
   harvest_date?: string | null;
   total_quantity_kg: number;
   remaining_quantity_kg: number;
-  /** What buyers may buy now (the visible share of the estimate, minus what is sold). */
-  buyable_quantity_kg?: number | string | null;
   min_order_kg: number;
   starting_price_per_kg: number;
   status: string;
@@ -162,26 +160,6 @@ export interface BuyerOrder extends Order {
    * unless the buyer reports a problem first. */
   auto_complete_at?: string | null;
   dispute_reason?: string | null;
-  /** A reservation the buyer can still cancel (the harvest has not reached the centre). */
-  is_reservation?: boolean;
-  can_cancel?: boolean;
-}
-
-export interface HubBatch {
-  id: number;
-  product_name: string;
-  farm_name: string;
-  grower_name?: string | null;
-  harvest_date: string;
-  quality_class?: string | null;
-  size_label?: string | null;
-  declared_kg: string;
-  reserved_kg: string;
-  received_kg?: string | null;
-  received_at?: string | null;
-  sorted_kg?: string | null;
-  sorting_closed_at?: string | null;
-  remaining_quantity_kg: string;
 }
 
 export type VerificationStatus = "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED";

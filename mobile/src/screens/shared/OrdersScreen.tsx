@@ -1,4 +1,3 @@
-import HubPanel from "../../components/HubPanel";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -52,24 +51,6 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
   const [scanningOrder, setScanningOrder] = useState<BuyerOrder | null>(null);
   const [problemOrder, setProblemOrder] = useState<BuyerOrder | null>(null);
   const [verification, setVerification] = useState<VerificationInfo | null>(null);
-
-  const handleCancel = (order: BuyerOrder) => {
-    Alert.alert(t("cancelReservation"), t("cancelReservationAsk"), [
-      { text: t("cancel"), style: "cancel" },
-      {
-        text: t("cancelReservation"),
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await api.cancelOrder(order.id);
-            void loadOrders(true);
-          } catch (err: any) {
-            Alert.alert(t("error"), err?.message || t("error"));
-          }
-        },
-      },
-    ]);
-  };
 
   const handleReportProblem = async (order: BuyerOrder, reason: string, photoUri: string) => {
     if (!order.tracking_token) return;
@@ -240,7 +221,6 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
               {t(isFarmer ? "salesTitle" : "myOrdersTitle")}
             </Text>
           </View>
-          {isFarmer ? <HubPanel /> : null}
           {isFarmer && verification ? (
             <SalesCapBanner info={verification} onVerify={onOpenVerification} />
           ) : null}
@@ -261,7 +241,6 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
           onHandToCourier={isFarmer ? setPickupSale : undefined}
           onScanDelivery={isFarmer ? undefined : setScanningOrder}
           onReportProblem={isFarmer ? undefined : setProblemOrder}
-          onCancel={isFarmer ? undefined : handleCancel}
         />
       )}
     />

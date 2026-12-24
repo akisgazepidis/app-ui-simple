@@ -20,9 +20,6 @@ from datetime import datetime, timedelta, timezone
 from app.harvest_seasons import assign_lot, season_for
 from app.shipping import get_area, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
-from app.hub_ops import router as hub_router
-from app.reservations import can_cancel, cancel_reservation, reservation_mode
-from app.estimate import buyable_kg, visible_pct
 from app.hidden_products import is_hidden_product
 from app.product_standards import CLASSES, LEGACY_GRADE, STANDARDS, standard_for
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
@@ -238,7 +235,6 @@ app = FastAPI(
 app.include_router(courier_router)
 app.include_router(account_router)
 app.include_router(verification_router)
-app.include_router(hub_router)
 app.include_router(reviews_router)
 
 
@@ -645,14 +641,6 @@ def create_farm(
     return farm
 
 
-def _with_buyable(db: Session, batches):
-    """Adds what buyers may buy (the visible share of the estimate) to each batch answer."""
-    pct = visible_pct(db)
-    for b in batches:
-        b.buyable_quantity_kg = buyable_kg(b, pct)
-    return batches
-
-
 @app.post("/batches", response_model=BatchResponse, status_code=status.HTTP_201_CREATED)
 def create_batch(
     payload: BatchCreate,
@@ -682,7 +670,6 @@ def create_batch(
     db.add(batch)
     db.commit()
     db.refresh(batch)
-    _with_buyable(db, [batch])
     return batch
 
 
@@ -691,7 +678,6 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
     batch = db.get(HarvestBatch, batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
-    _with_buyable(db, [batch])
     return batch
 
 
@@ -736,7 +722,6 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
 
     db.commit()
     db.refresh(batch)
-    _with_buyable(db, [batch])
     return batch
 
 
@@ -885,7 +870,6 @@ def _place_orders(
         prefix = f"{batch.product_name}: " if many and batch else ""
         raise HTTPException(status_code=code, detail=prefix + message)
 
-    pct = visible_pct(db)
     for line in lines:
         if line.batch_id not in found:
             fail(404, None, "Batch not found")
@@ -896,8 +880,6 @@ def _place_orders(
             fail(400, batch, "Batch is not available for purchase")
         if line.quantity_kg > batch.remaining_quantity_kg:
             fail(400, batch, "Insufficient remaining batch quantity")
-        if line.quantity_kg > buyable_kg(batch, pct):
-            fail(400, batch, "Only the visible share of the farmer's estimate can be bought before sorting")
 
     _check_order_limits(db, lines, found, fail)
 
@@ -911,7 +893,6 @@ def _place_orders(
 
     delivery = _clean_delivery(delivery)
     hub_freight, area = _freight_by_hub(db, lines, found, delivery, fail)
-    reserving = reservation_mode(db)
     freight_charged: set[int | None] = set()
     parcels: dict[int, tuple[str, str, int | None]] = {}
     orders: list[Order] = []
@@ -961,7 +942,6 @@ def _place_orders(
             delivery_postal_code=delivery.postal_code,
             delivery_notes=delivery.notes,
             delivery_area_id=area.id if area else None,
-            is_reservation=reserving,
         )
         db.add(order)
         orders.append(order)
@@ -1057,8 +1037,6 @@ def _order_list_item(
         "total_amount": order.total_amount,
         "status": order.status,
         "created_at": order.created_at,
-        "is_reservation": order.is_reservation,
-        "can_cancel": can_cancel(order, shipment, batch),
         "product_name": batch.product_name,
         "variety": batch.variety,
         "farm_id": farm.id,
@@ -1187,21 +1165,6 @@ def list_my_sales(
         }
         for order, batch, farm, shipment, buyer in rows
     ]
-
-
-@app.post("/orders/{order_id}/cancel", response_model=OrderResponse)
-def cancel_order(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """The buyer cancels a reservation until the harvest reaches the collection centre; the kilos go back."""
-    order = db.execute(select(Order).where(Order.id == order_id).with_for_update()).scalar_one_or_none()
-    if not order or order.buyer_id != current_user.id:
-        raise HTTPException(404, "Order not found")
-    shipment = db.execute(select(Shipment).where(Shipment.order_id == order.id)).scalar_one_or_none()
-    if not can_cancel(order, shipment, db.get(HarvestBatch, order.batch_id)):
-        raise HTTPException(400, "This order can no longer be cancelled")
-    cancel_reservation(db, order)
-    db.commit()
-    db.refresh(order)
-    return order
 
 
 @app.post("/deliveries/confirm", response_model=ShipmentResponse)
@@ -1586,7 +1549,7 @@ def list_batches(
         stmt = stmt.where(Farm.region.ilike(f"%{region.strip()}%"))
 
     stmt = stmt.order_by(HarvestBatch.created_at.desc(), HarvestBatch.id.desc())
-    return _with_buyable(db, db.execute(stmt).scalars().all())
+    return db.execute(stmt).scalars().all()
 
 @app.patch("/farms/{farm_id}", response_model=FarmResponse)
 def update_farm(
