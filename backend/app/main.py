@@ -23,6 +23,7 @@ from app.shipping import delivery_zone, get_area, min_freight, tiered_freight
 from app.geo import get_float_setting
 from app.hidden_products import is_hidden_product
 from app.product_standards import CLASSES, LEGACY_GRADE, STANDARDS, standard_for
+from app.admin import router as admin_router
 from app.courier import DELIVERY_QR_PREFIX, new_shipment_code, pickup_url, router as courier_router
 from app.auth import IS_PRODUCTION, create_access_token, get_current_user, hash_password, verify_password
 from app import ratelimit
@@ -240,6 +241,7 @@ app = FastAPI(
     openapi_url=None if IS_PRODUCTION else "/openapi.json",
 )
 app.include_router(courier_router)
+app.include_router(admin_router)
 app.include_router(account_router)
 app.include_router(verification_router)
 app.include_router(reviews_router)
@@ -1334,6 +1336,7 @@ def _order_list_item(
         "dispute_reason": shipment.dispute_reason if shipment else None,
         "has_dispute_photo": bool(shipment and shipment.dispute_photo_key),
         "dropoff_deadline": pending_deadline(shipment, order),
+        "refund_amount": order.refund_amount,
     }
 
 

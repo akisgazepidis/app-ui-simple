@@ -425,6 +425,7 @@ class OrderListItem(OrderResponse):
     # While the seller has not yet handed it to the courier: by when (11:00 the next day),
     # after which it is cancelled at no charge.
     dropoff_deadline: datetime | None = None
+    refund_amount: Decimal | None = None
 
 
 class BuyerOrderResponse(OrderListItem):

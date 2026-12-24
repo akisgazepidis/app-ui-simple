@@ -345,6 +345,9 @@ class Order(Base):
     delivery_area_id: Mapped[int | None] = mapped_column(ForeignKey("delivery_areas.id"), nullable=True)
     # What the buyer ordered, kept when the weighing at pickup lowered quantity_kg (decision 24/12).
     ordered_quantity_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    # Set when the platform owner settles a complaint (app/admin.py).
+    refund_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     batch: Mapped["HarvestBatch"] = relationship(back_populates="orders")
     buyer: Mapped["User"] = relationship(back_populates="orders")

@@ -193,6 +193,15 @@ export default function OrderCard({
         </Pressable>
       ) : null}
 
+      {order.refund_amount != null ? (
+        <View style={styles.notice}>
+          <Ionicons name="cash-outline" size={18} color="#92400e" />
+          <Text style={styles.noticeText}>
+            {t(perspective === "buyer" ? "refundBuyer" : "refundSeller").replace("{amount}", euro(order.refund_amount))}
+          </Text>
+        </View>
+      ) : null}
+
       {perspective === "buyer" && order.dropoff_deadline && isOpen ? (
         <View style={styles.notice}>
           <Ionicons name="time-outline" size={18} color="#92400e" />
