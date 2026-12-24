@@ -18,6 +18,8 @@ UNECE_FFV = "https://unece.org/sites/default/files/2023-12/{}.pdf"  # some files
 EU_REGULATION = "https://eur-lex.europa.eu/eli/reg_del/2023/2429/oj/eng"
 ANNEX = "https://webgate.ec.europa.eu/reqs2/public/v2/requirement/auxi/eu/32023R2429_mktfrveg_annex_1b_{}.pdf"
 
+from app.size_ranges import size_ranges_for
+
 CLASSES = ("EXTRA", "CLASS_I", "CLASS_II")
 # Old A/B/C grade kept in step, so every screen that still reads it keeps working.
 LEGACY_GRADE = {"EXTRA": "GRADE_A", "CLASS_I": "GRADE_B", "CLASS_II": "GRADE_C"}
@@ -252,5 +254,6 @@ def standard_for(product_name: str) -> dict | None:
     key = product_name.strip().casefold()
     for name, spec in STANDARDS.items():
         if name.casefold() == key:
-            return {"product": name, "classes": list(CLASSES), **spec}  # `classes` in spec overrides
+            # `classes` in spec overrides; the size ranges come from app/size_ranges.py.
+            return {"product": name, "classes": list(CLASSES), **spec, **size_ranges_for(name)}
     return None

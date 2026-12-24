@@ -692,6 +692,22 @@ def create_batch(
     return batch
 
 
+def _check_size_range(product_name: str, quality: dict) -> None:
+    """A new harvest's size is one of the product's ranges; none only where the standard allows it."""
+    standard = standard_for(product_name)
+    if not standard or not standard["size_ranges"]:
+        return
+    label = quality["size_label"]
+    if label is None:
+        if quality["quality_class"] not in standard["unsized_classes"]:
+            raise HTTPException(status_code=422, detail="Διάλεξε μέγεθος για κάθε κατηγορία.")
+    elif label not in standard["size_ranges"]:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Το μέγεθος πρέπει να είναι ένα από: {', '.join(standard['size_ranges'])}",
+        )
+
+
 @app.post("/harvests", response_model=HarvestResponse, status_code=status.HTTP_201_CREATED)
 def create_harvest(
     payload: HarvestCreate,
@@ -731,6 +747,7 @@ def create_harvest(
             harvest_date=payload.harvest_date,
         )
         quality = _resolve_quality(as_batch)
+        _check_size_range(product_name, quality)
         grade = quality.get("quality_grade") or category.quality_grade
         key = (quality["quality_class"], grade, (quality["size_label"] or "").lower())
         if key in seen:

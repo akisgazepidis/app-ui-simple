@@ -35,6 +35,10 @@ export interface ProductStandard {
   classes: string[];
   size_kind: string | null;
   size_note?: string;
+  /** The ranges the seller chooses the size from (empty: no size is asked). */
+  size_ranges: string[];
+  /** Classes the standard lets go without a declared size (mixed sizes). */
+  unsized_classes: string[];
   check: "primary" | "secondary" | "listed";
   source: string;
 }

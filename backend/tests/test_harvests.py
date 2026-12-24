@@ -23,8 +23,8 @@ def test_harvest_with_three_categories(api):
     seller = api.seller()
     farm_id = _farm(api, seller)
     r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
-        {"quality_class": "EXTRA", "size_label": "70-80 mm", "total_quantity_kg": "300", "price_per_kg": "1.20"},
-        {"quality_class": "CLASS_I", "size_label": "70-80 mm", "total_quantity_kg": "500", "price_per_kg": "0.90"},
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "300", "price_per_kg": "1.20"},
+        {"quality_class": "CLASS_I", "size_label": "70–75 mm", "total_quantity_kg": "500", "price_per_kg": "0.90"},
         {"quality_class": "CLASS_II", "total_quantity_kg": "20", "price_per_kg": "0.50"},
     ]))
     assert r.status_code == 201, r.text
@@ -47,8 +47,8 @@ def test_each_category_is_sold_from_its_own_stock(api):
     seller = api.seller()
     farm_id = _farm(api, seller)
     cats = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
-        {"quality_class": "EXTRA", "total_quantity_kg": "100", "price_per_kg": "2.00"},
-        {"quality_class": "CLASS_I", "total_quantity_kg": "200", "price_per_kg": "1.00"},
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "100", "price_per_kg": "2.00"},
+        {"quality_class": "CLASS_I", "size_label": "70–75 mm", "total_quantity_kg": "200", "price_per_kg": "1.00"},
     ])).json()["categories"]
     buyer = api.user("buyer")
     from tests.conftest import DELIVERY
@@ -64,8 +64,8 @@ def test_same_category_twice_is_refused(api):
     seller = api.seller()
     farm_id = _farm(api, seller)
     r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
-        {"quality_class": "CLASS_I", "size_label": "70-80", "total_quantity_kg": "100", "price_per_kg": "1"},
-        {"quality_class": "CLASS_I", "size_label": "70-80", "total_quantity_kg": "50", "price_per_kg": "1"},
+        {"quality_class": "CLASS_I", "size_label": "70–75 mm", "total_quantity_kg": "100", "price_per_kg": "1"},
+        {"quality_class": "CLASS_I", "size_label": "70–75 mm", "total_quantity_kg": "50", "price_per_kg": "1"},
     ]))
     assert r.status_code == 422
 
@@ -74,8 +74,8 @@ def test_product_without_classes_uses_grades(api):
     seller = api.seller()
     farm_id = _farm(api, seller)
     r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
-        {"quality_grade": "GRADE_A", "total_quantity_kg": "100", "price_per_kg": "3"},
-        {"quality_grade": "GRADE_B", "total_quantity_kg": "100", "price_per_kg": "2"},
+        {"quality_grade": "GRADE_A", "size_label": "45–55 mm", "total_quantity_kg": "100", "price_per_kg": "3"},
+        {"quality_grade": "GRADE_B", "size_label": "45–55 mm", "total_quantity_kg": "100", "price_per_kg": "2"},
     ], product="Πατάτες"))
     assert r.status_code == 201, r.text
     assert [c["quality_grade"] for c in r.json()["categories"]] == ["GRADE_A", "GRADE_B"]
@@ -103,8 +103,8 @@ def test_orders_and_sales_show_the_category(api):
     seller = api.seller()
     farm_id = _farm(api, seller)
     cats = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
-        {"quality_class": "EXTRA", "size_label": "75+", "total_quantity_kg": "100", "price_per_kg": "2.00"},
-        {"quality_class": "CLASS_I", "size_label": "65-75", "total_quantity_kg": "200", "price_per_kg": "1.00"},
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "100", "price_per_kg": "2.00"},
+        {"quality_class": "CLASS_I", "size_label": "65–70 mm", "total_quantity_kg": "200", "price_per_kg": "1.00"},
     ])).json()["categories"]
     buyer = api.user("buyer")
     from tests.conftest import DELIVERY
@@ -112,7 +112,38 @@ def test_orders_and_sales_show_the_category(api):
                    json={"quantity_kg": "40", "delivery": DELIVERY})
     assert r.status_code == 201, r.text
     mine = api.c.get("/buyers/me/orders", headers=api.h(buyer)).json()[0]
-    assert (mine["quality_class"], mine["size_label"], mine["lot_number"]) == ("EXTRA", "75+", cats[0]["lot_number"])
+    assert (mine["quality_class"], mine["size_label"], mine["lot_number"]) == ("EXTRA", "75–80 mm", cats[0]["lot_number"])
     sales = api.c.get("/farmers/me/sales", headers=api.h(seller))
     assert sales.status_code == 200, sales.text
     assert sales.json()[0]["quality_class"] == "EXTRA"
+
+
+def test_size_must_be_one_of_the_product_ranges(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "CLASS_I", "size_label": "μεγάλα", "total_quantity_kg": "100", "price_per_kg": "1"},
+    ]))
+    assert r.status_code == 422
+    assert "70–75 mm" in r.json()["detail"]
+
+
+def test_size_is_required_unless_the_standard_allows_mixed(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    # Class I apples must be sized
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "CLASS_I", "total_quantity_kg": "100", "price_per_kg": "1"},
+    ]))
+    assert r.status_code == 422
+    # Class II apples may be mixed sizes
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "CLASS_II", "total_quantity_kg": "100", "price_per_kg": "1"},
+    ]))
+    assert r.status_code == 201, r.text
+
+
+def test_standards_list_the_size_ranges(api):
+    apples = next(p for p in api.c.get("/product-standards").json() if p["product"] == "Μήλα")
+    assert apples["size_ranges"][0] == "60–65 mm"
+    assert apples["unsized_classes"] == ["CLASS_II"]

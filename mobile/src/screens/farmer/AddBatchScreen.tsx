@@ -66,6 +66,9 @@ type CategoryDraft = {
   price: string;
 };
 
+/** The size choice for classes the standard lets go unsized. */
+const MIXED_SIZES = "__mixed__";
+
 let nextCategoryKey = 1;
 const newCategory = (): CategoryDraft => ({
   key: nextCategoryKey++,
@@ -173,6 +176,10 @@ export default function AddBatchScreen({
         Alert.alert(t("error"), prefix + t("qualityRequired"));
         return;
       }
+      if ((standard?.size_ranges.length ?? 0) > 0 && !row.size) {
+        Alert.alert(t("error"), prefix + t("sizeRequired"));
+        return;
+      }
       if (!(Number(row.kg) > 0)) {
         Alert.alert(t("error"), prefix + t("invalidQuantity"));
         return;
@@ -197,7 +204,7 @@ export default function AddBatchScreen({
           ...(classBased
             ? { quality_class: row.quality! }
             : { quality_grade: row.quality as QualityGrade }),
-          size_label: standard?.size_kind ? row.size.trim() || null : null,
+          size_label: row.size && row.size !== MIXED_SIZES ? row.size : null,
           total_quantity_kg: Number(row.kg),
           price_per_kg: Number(row.price),
         })),
@@ -428,7 +435,15 @@ export default function AddBatchScreen({
                     <Pressable
                       key={option}
                       style={[styles.pill, styles.gradePill, active && styles.pillActive]}
-                      onPress={() => updateCategory(row.key, { quality: option })}
+                      onPress={() =>
+                        updateCategory(row.key, {
+                          quality: option,
+                          // Mixed sizes only for the classes the standard allows.
+                          ...(row.size === MIXED_SIZES && !(classBased && standard!.unsized_classes.includes(option))
+                            ? { size: "" }
+                            : {}),
+                        })
+                      }
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                     >
@@ -440,16 +455,33 @@ export default function AddBatchScreen({
                 })}
               </View>
 
-              {standard?.size_kind ? (
+              {standard && standard.size_ranges.length > 0 ? (
                 <>
-                  <Text style={styles.label}>{t("sizeLabel")}</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder={standard.size_note ?? ""}
-                    placeholderTextColor="#9ca3af"
-                    value={row.size}
-                    onChangeText={(text) => updateCategory(row.key, { size: text })}
-                  />
+                  <Text style={styles.label}>{t("sizeRequiredLabel")}</Text>
+                  <View style={styles.sizeRow}>
+                    {[
+                      ...standard.size_ranges,
+                      ...(classBased && row.quality && standard.unsized_classes.includes(row.quality)
+                        ? [MIXED_SIZES]
+                        : []),
+                    ].map((range) => {
+                      const active = row.size === range;
+                      return (
+                        <Pressable
+                          key={range}
+                          style={[styles.sizePill, active && styles.pillActive]}
+                          onPress={() => updateCategory(row.key, { size: range })}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                            {range === MIXED_SIZES ? t("mixedSizes") : range}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {standard.size_note ? <Text style={styles.hint}>{standard.size_note}</Text> : null}
                 </>
               ) : null}
 
@@ -629,6 +661,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: uiTheme.colors.primary,
+  },
+  sizeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  sizePill: {
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: uiTheme.radius.pill,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    backgroundColor: uiTheme.colors.surface,
   },
   pillsRow: {
     flexDirection: "row",
