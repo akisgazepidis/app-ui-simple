@@ -2128,7 +2128,8 @@ const styles = StyleSheet.create({
   },
   productRow: {
     flexDirection: "row",
-    alignItems: "center",
+    // The fruit icon starts level with the product name, not in the middle of the harvests.
+    alignItems: "flex-start",
     gap: 10,
     paddingVertical: 12,
     borderBottomWidth: 1,
