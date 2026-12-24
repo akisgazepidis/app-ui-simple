@@ -44,6 +44,17 @@ export function batchQualityText(
   return size ? (klass ? `${klass} · ${size}` : size) : klass;
 }
 
+/** The size line of a batch: "Καρποί/kg: 181–200" for sizes counted per kg (olives), else "Μέγεθος: 75–80 mm". */
+export function batchSizeText(
+  batch: { size_label?: string | null },
+  t: (key: TranslationKey) => string
+): string {
+  const size = batch.size_label?.trim();
+  if (!size) return "";
+  if (size.endsWith(" /kg")) return `${t("fruitsPerKg")}: ${size.slice(0, -4)}`;
+  return `${t("size")}: ${size}`;
+}
+
 type CategoryFields = { quality_grade?: string | null; quality_class?: string | null; size_label?: string | null };
 
 const CATEGORY_ORDER = ["EXTRA", "CLASS_I", "CLASS_II", "GRADE_A", "GRADE_B", "GRADE_C"];

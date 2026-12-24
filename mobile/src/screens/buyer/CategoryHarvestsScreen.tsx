@@ -25,7 +25,7 @@ import {
   gradeBackground,
   PRODUCT_COVER_BACKGROUND,
 } from "../../components/QualityBadge";
-import { batchClassText } from "../../utils/batchLabels";
+import { batchClassText, batchSizeText } from "../../utils/batchLabels";
 import CartButton from "../../components/CartButton";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import CooperativeBadge from "../../components/CooperativeBadge";
@@ -521,7 +521,7 @@ export default function CategoryHarvestsScreen({
                           : "\u00A0"}
                       </Text>
                       <Text style={[styles.gridMeta, styles.gridVariety]} numberOfLines={1}>
-                        {batch.size_label?.trim() ? `${t("size")}: ${batch.size_label.trim()}` : "\u00A0"}
+                        {batchSizeText(batch, t) || "\u00A0"}
                       </Text>
                       <View style={[styles.titleRow, styles.gridDateRow]}>
                         <Text style={[styles.gridMeta, styles.titleShrink]} numberOfLines={1}>
