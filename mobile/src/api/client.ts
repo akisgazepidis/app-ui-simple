@@ -84,6 +84,19 @@ export async function clearToken() {
   await AsyncStorage.removeItem(TOKEN_KEY);
 }
 
+/** The server's message for a failed request: FastAPI's "detail", not the raw JSON. */
+async function serverError(res: Response, fallback: string): Promise<Error> {
+  const body = await res.text();
+  try {
+    const detail = JSON.parse(body)?.detail;
+    if (typeof detail === "string") return new Error(detail);
+    if (Array.isArray(detail) && typeof detail[0]?.msg === "string") return new Error(detail[0].msg);
+  } catch {
+    // not JSON: fall through
+  }
+  return new Error(body || `${fallback} (${res.status})`);
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getToken();
   const headers: Record<string, string> = {
@@ -101,8 +114,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   });
 
   if (!res.ok) {
-    const errBody = await res.text();
-    throw new Error(errBody || `Request failed (${res.status})`);
+    throw await serverError(res, "Request failed");
   }
 
   if (res.status === 204) return undefined as T;
@@ -330,8 +342,7 @@ export const api = {
     });
 
     if (!res.ok) {
-      const errBody = await res.text();
-      throw new Error(errBody || `Upload failed (${res.status})`);
+      throw await serverError(res, "Upload failed");
     }
 
     return (await res.json()) as { avatar_url: string };
@@ -355,8 +366,7 @@ export const api = {
     });
 
     if (!res.ok) {
-      const errBody = await res.text();
-      throw new Error(errBody || `Cover upload failed (${res.status})`);
+      throw await serverError(res, "Cover upload failed");
     }
 
     return (await res.json()) as { cover_url: string };
@@ -374,7 +384,7 @@ export const api = {
       headers,
       body: formData,
     });
-    if (!res.ok) throw new Error((await res.text()) || `Photo upload failed (${res.status})`);
+    if (!res.ok) throw await serverError(res, "Photo upload failed");
     return res.json();
   },
 
@@ -431,8 +441,7 @@ export const api = {
       });
 
       if (!res.ok) {
-        const errBody = await res.text();
-        throw new Error(errBody || `Request failed (${res.status})`);
+        throw await serverError(res, "Request failed");
       }
     },
 
@@ -528,8 +537,7 @@ export const api = {
   });
 
   if (!res.ok) {
-    const errBody = await res.text();
-    throw new Error(errBody || `Request failed (${res.status})`);
+    throw await serverError(res, "Request failed");
   }
 },
 

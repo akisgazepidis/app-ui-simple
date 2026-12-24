@@ -52,16 +52,30 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
   const [problemOrder, setProblemOrder] = useState<BuyerOrder | null>(null);
   const [verification, setVerification] = useState<VerificationInfo | null>(null);
 
+  /** The report is sent once; if only the photo fails, the buyer sends the photo again. */
   const handleReportProblem = async (order: BuyerOrder, reason: string, photoUri: string) => {
-    if (!order.tracking_token) return;
+    if (!order.tracking_token) return false;
+    let reported = !!order.dispute_reason;
     try {
-      await api.reportProblem(order.tracking_token, reason);
+      if (!reported) {
+        await api.reportProblem(order.tracking_token, reason);
+        reported = true;
+      }
       await api.uploadDisputePhoto(order.tracking_token, photoUri);
       setProblemOrder(null);
       Alert.alert(t("reportProblem"), t("reportProblemSent"));
       void loadOrders(true);
+      return true;
     } catch (err: any) {
-      Alert.alert(t("error"), err?.message || t("error"));
+      if (reported) {
+        // The report is in; keep the window open with the same photo for another try.
+        setProblemOrder({ ...order, status: "DISPUTED", dispute_reason: reason, has_dispute_photo: false });
+        void loadOrders(true);
+        Alert.alert(t("error"), `${t("problemPhotoFailed")}${err?.message ? `\n\n${err.message}` : ""}`);
+      } else {
+        Alert.alert(t("error"), err?.message || t("error"));
+      }
+      return false;
     }
   };
 

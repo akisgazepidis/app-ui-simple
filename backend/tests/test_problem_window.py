@@ -67,3 +67,39 @@ def test_problem_within_24_hours_is_accepted_and_photo_can_be_attached(api, monk
     buf2 = io.BytesIO(); Image.new("RGB", (4, 4)).save(buf2, "JPEG")
     assert api.c.post(f"/shipments/{token}/dispute-photo", headers=api.h(other),
                       files={"file": ("p.jpg", buf2.getvalue(), "image/jpeg")}).status_code == 404
+
+
+def test_a_failed_photo_can_be_sent_again_without_a_new_report(api, monkeypatch):
+    """Plan 24/12, commit 6: the report is in, the photo failed; the order shows it is missing
+    and the buyer sends only the photo again."""
+    from botocore.exceptions import ClientError
+
+    _window(24)
+    buyer = api.user("buyer")
+    o, token = _order(api, buyer)
+    _delivered(o["id"], 5)
+    assert api.c.post(f"/shipments/{token}/dispute", headers=api.h(buyer), json={"dispute_reason": "χαλασμένα"}).status_code == 200
+
+    class BrokenS3:
+        def head_bucket(self, **k): pass
+        def put_object(self, **k): raise ClientError({"Error": {"Code": "500"}}, "PutObject")
+
+    class FakeS3:
+        def head_bucket(self, **k): pass
+        def put_object(self, **k): pass
+
+    import app.main as m
+    buf = io.BytesIO(); Image.new("RGB", (40, 40), "red").save(buf, "JPEG")
+    photo = {"file": ("p.jpg", buf.getvalue(), "image/jpeg")}
+
+    monkeypatch.setattr(m, "_get_avatar_s3_client", lambda: BrokenS3())
+    r = api.c.post(f"/shipments/{token}/dispute-photo", headers=api.h(buyer), files=photo)
+    assert r.status_code == 502 and "Δοκίμασε ξανά" in r.json()["detail"]
+    mine = api.c.get("/buyers/me/orders", headers=api.h(buyer)).json()[0]
+    assert mine["status"] == "DISPUTED" and mine["has_dispute_photo"] is False
+
+    # A second report is refused, but the photo alone goes through.
+    assert api.c.post(f"/shipments/{token}/dispute", headers=api.h(buyer), json={"dispute_reason": "ξανά"}).status_code == 400
+    monkeypatch.setattr(m, "_get_avatar_s3_client", lambda: FakeS3())
+    assert api.c.post(f"/shipments/{token}/dispute-photo", headers=api.h(buyer), files=photo).status_code == 200
+    assert api.c.get("/buyers/me/orders", headers=api.h(buyer)).json()[0]["has_dispute_photo"] is True

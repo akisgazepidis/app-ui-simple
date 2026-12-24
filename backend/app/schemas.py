@@ -412,6 +412,7 @@ class OrderListItem(OrderResponse):
     # unless the buyer reports a problem first.
     auto_complete_at: datetime | None = None
     dispute_reason: str | None = None
+    has_dispute_photo: bool = False
 
 
 class BuyerOrderResponse(OrderListItem):

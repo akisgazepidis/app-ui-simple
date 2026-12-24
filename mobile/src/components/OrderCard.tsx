@@ -88,6 +88,13 @@ export default function OrderCard({
     isOpen &&
     order.status !== "COMPLETED" &&
     IN_TRANSIT_SHIPMENTS.has(order.shipment_status ?? "");
+  // Reported, but the photo did not arrive: the buyer can send it again.
+  const canSendPhoto =
+    perspective === "buyer" &&
+    !!onReportProblem &&
+    order.status === "DISPUTED" &&
+    !!order.dispute_reason &&
+    order.has_dispute_photo === false;
   const counterparty =
     perspective === "farmer" && "buyer_name" in order
       ? `${t("customer")}: ${order.buyer_business_name || order.buyer_name}`
@@ -215,6 +222,17 @@ export default function OrderCard({
         >
           <Ionicons name="scan-outline" size={20} color="#ffffff" />
           <Text style={styles.actionBtnText}>{t("receivedScan")}</Text>
+        </Pressable>
+      ) : null}
+
+      {canSendPhoto ? (
+        <Pressable
+          style={({ pressed }) => [styles.reportBtn, pressed && styles.actionBtnPressed]}
+          onPress={() => onReportProblem?.(order)}
+          accessibilityRole="button"
+        >
+          <Ionicons name="camera-outline" size={18} color="#b91c1c" />
+          <Text style={styles.reportBtnText}>{t("problemPhotoSend")}</Text>
         </Pressable>
       ) : null}
 

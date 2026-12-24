@@ -14,7 +14,7 @@ export default function ReportProblemModal({
 }: {
   order: BuyerOrder | null;
   onClose: () => void;
-  onSubmit: (order: BuyerOrder, reason: string, photoUri: string) => Promise<void>;
+  onSubmit: (order: BuyerOrder, reason: string, photoUri: string) => Promise<boolean>;
 }) {
   const { t } = useLanguage();
   const [reason, setReason] = useState("");
@@ -37,13 +37,18 @@ export default function ReportProblemModal({
     onClose();
   };
 
+  // Already reported (only the photo is missing): the text is kept and only the photo is sent.
+  const reported = !!order?.dispute_reason;
+  const text = reported ? order!.dispute_reason! : reason.trim();
+
   const send = async () => {
-    if (!order || !reason.trim() || !photoUri) return;
+    if (!order || !text || !photoUri) return;
     setSending(true);
     try {
-      await onSubmit(order, reason.trim(), photoUri);
-      setReason("");
-      setPhotoUri(null);
+      if (await onSubmit(order, text, photoUri)) {
+        setReason("");
+        setPhotoUri(null);
+      }
     } finally {
       setSending(false);
     }
@@ -59,6 +64,13 @@ export default function ReportProblemModal({
               {order.product_name} · {Number(order.quantity_kg)} kg · {order.farm_name}
             </Text>
           ) : null}
+          {reported ? (
+            <>
+              <Text style={styles.hint}>{t("problemPhotoMissing")}</Text>
+              <Text style={styles.reportedText}>{order!.dispute_reason}</Text>
+            </>
+          ) : (
+          <>
           <Text style={styles.hint}>{t("reportProblemHint")}</Text>
           <TextInput
             style={styles.input}
@@ -69,6 +81,8 @@ export default function ReportProblemModal({
             multiline
             maxLength={2000}
           />
+          </>
+          )}
           <Pressable style={styles.photoBtn} onPress={() => void pickPhoto()} disabled={sending}>
             <Text style={styles.secondaryText}>{t(photoUri ? "problemPhotoChange" : "problemPhotoAdd")}</Text>
           </Pressable>
@@ -78,14 +92,14 @@ export default function ReportProblemModal({
               <Text style={styles.secondaryText}>{t("cancel")}</Text>
             </Pressable>
             <Pressable
-              style={[styles.primary, (!reason.trim() || !photoUri || sending) && styles.disabled]}
+              style={[styles.primary, (!text || !photoUri || sending) && styles.disabled]}
               onPress={() => void send()}
-              disabled={!reason.trim() || !photoUri || sending}
+              disabled={!text || !photoUri || sending}
             >
               {sending ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryText}>{t("reportProblemSend")}</Text>
+                <Text style={styles.primaryText}>{t(reported ? "problemPhotoSend" : "reportProblemSend")}</Text>
               )}
             </Pressable>
           </View>
@@ -121,6 +135,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: uiTheme.colors.muted,
+  },
+  reportedText: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: uiTheme.colors.text,
+    padding: 12,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.surface,
   },
   input: {
     minHeight: 100,

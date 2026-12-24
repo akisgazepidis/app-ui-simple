@@ -173,6 +173,8 @@ export interface BuyerOrder extends Order {
    * unless the buyer reports a problem first. */
   auto_complete_at?: string | null;
   dispute_reason?: string | null;
+  /** The buyer reported a problem but its photo has not arrived yet: they can send it again. */
+  has_dispute_photo?: boolean;
 }
 
 export type VerificationStatus = "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED";

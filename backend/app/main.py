@@ -1204,6 +1204,7 @@ def _order_list_item(
         "my_rating": rating.stars if rating else None,
         "auto_complete_at": auto_complete_at(shipment, order),
         "dispute_reason": shipment.dispute_reason if shipment else None,
+        "has_dispute_photo": bool(shipment and shipment.dispute_photo_key),
     }
 
 
@@ -1451,12 +1452,12 @@ def upload_dispute_photo(
     if not order or order.buyer_id != current_user.id:
         raise HTTPException(404, "Shipment not found")
     if not shipment.dispute_reason:
-        raise HTTPException(400, "Report the problem first")
+        raise HTTPException(400, "Γράψε πρώτα ποιο είναι το πρόβλημα.")
     if file.content_type not in ALLOWED_AVATAR_CONTENT_TYPES:
-        raise HTTPException(415, "Upload a JPEG, PNG, or WebP image")
+        raise HTTPException(415, "Η φωτογραφία πρέπει να είναι JPEG, PNG ή WebP.")
     data = file.file.read(MAX_COVER_UPLOAD_BYTES + 1)
     if len(data) > MAX_COVER_UPLOAD_BYTES:
-        raise HTTPException(413, "The photo must be 10 MB or smaller")
+        raise HTTPException(413, "Η φωτογραφία πρέπει να είναι έως 10 MB.")
     jpeg = _normalize_cover(data)
     key = f"problems/{shipment.id}/{uuid.uuid4().hex}.jpg"
     s3 = _get_avatar_s3_client()
@@ -1468,7 +1469,7 @@ def upload_dispute_photo(
         s3.put_object(Bucket=PROBLEM_PHOTO_BUCKET, Key=key, Body=jpeg, ContentType="image/jpeg")
     except ClientError as err:
         logger.exception("Could not store the problem photo")
-        raise HTTPException(502, "Could not store the photo") from err
+        raise HTTPException(502, "Η φωτογραφία δεν αποθηκεύτηκε. Δοκίμασε ξανά.") from err
     shipment.dispute_photo_key = key
     db.commit()
     db.refresh(shipment)
