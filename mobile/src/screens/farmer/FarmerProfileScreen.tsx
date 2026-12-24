@@ -19,7 +19,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchQualityText, lotCategories } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, lotCategories } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -1272,6 +1272,8 @@ export default function FarmerProfileScreen({
                             <View style={styles.gradeRow}>
                               {lotCategories(lotsFor(farm.id, product)).map(({ key, lots }) => {
                                 const label = batchQualityText(lots[0], t) || t("batch");
+                                const qualityLine = batchClassText(lots[0], t) || t("batch");
+                                const sizeLine = lots[0].size_label?.trim();
                                 const price = Math.min(...lots.map((lot) => Number(lot.starting_price_per_kg)));
                                 const kg = lots.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
                                 return (
@@ -1293,8 +1295,17 @@ export default function FarmerProfileScreen({
                                       numberOfLines={1}
                                       adjustsFontSizeToFit
                                     >
-                                      {label}
+                                      {qualityLine}
                                     </Text>
+                                    {sizeLine ? (
+                                      <Text
+                                        style={[styles.gradeSize, { color: stockColors(kg).text }]}
+                                        numberOfLines={1}
+                                        adjustsFontSizeToFit
+                                      >
+                                        {sizeLine}
+                                      </Text>
+                                    ) : null}
                                     <Text
                                       style={[styles.gradePrice, { color: stockColors(kg).text }]}
                                       numberOfLines={1}
@@ -2069,6 +2080,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: uiTheme.colors.text,
+  },
+  gradeSize: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: uiTheme.colors.muted,
   },
   gradePrice: {
     fontSize: 13,

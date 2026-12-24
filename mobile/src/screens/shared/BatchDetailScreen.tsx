@@ -7,7 +7,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { batchQualityText, lotCategories, packagingLabel } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, lotCategories, packagingLabel } from "../../utils/batchLabels";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import { Text, TextInput } from "../../components/FixedText";
@@ -147,8 +147,13 @@ export default function BatchDetailScreen({
                       accessibilityState={{ selected: active }}
                     >
                       <Text style={[styles.categoryName, active && styles.categoryTextActive]} numberOfLines={1}>
-                        {batchQualityText(category, t)}
+                        {batchClassText(category, t)}
                       </Text>
+                      {category.size_label?.trim() ? (
+                        <Text style={[styles.categoryMeta, active && styles.categoryTextActive]} numberOfLines={1}>
+                          {category.size_label.trim()}
+                        </Text>
+                      ) : null}
                       <Text style={[styles.categoryMeta, active && styles.categoryTextActive]}>
                         {Number(category.starting_price_per_kg).toFixed(2)} €/kg · {Number(category.remaining_quantity_kg)} kg
                       </Text>
