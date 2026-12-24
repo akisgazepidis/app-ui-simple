@@ -95,6 +95,8 @@ export interface Batch {
   id: number;
   farm_id: number;
   farm_name?: string | null;
+  /** The farm's area: the seller takes the order to its courier. */
+  farm_region?: string | null;
   farmer_id?: number | null;
   farmer_verified?: boolean;
   farmer_seller_type?: SellerType;

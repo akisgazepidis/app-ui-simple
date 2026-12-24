@@ -24,7 +24,8 @@ export interface CartItem {
   sizeLabel?: string | null;
   farmId: number;
   farmName?: string | null;
-  /** Lots from the same farmer travel as one parcel. */
+  /** The farm's area: freight runs from its courier. */
+  farmRegion?: string | null;
   farmerId?: number | null;
   pricePerKg: number;
   quantityKg: number;
@@ -60,6 +61,7 @@ export function cartItemFromBatch(batch: Batch, quantityKg: number): CartItem {
     sizeLabel: batch.size_label,
     farmId: batch.farm_id,
     farmName: batch.farm_name,
+    farmRegion: batch.farm_region,
     farmerId: batch.farmer_id,
     pricePerKg: Number(batch.starting_price_per_kg),
     quantityKg,

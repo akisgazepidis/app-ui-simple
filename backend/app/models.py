@@ -284,6 +284,11 @@ class HarvestBatch(Base):
         return self.farm.name if self.farm else None
 
     @property
+    def farm_region(self) -> str | None:
+        """The farm's area: the seller takes the order to its courier (decision 24/12)."""
+        return self.farm.region if self.farm else None
+
+    @property
     def farmer_id(self) -> int | None:
         return self.farm.owner_id if self.farm else None
 

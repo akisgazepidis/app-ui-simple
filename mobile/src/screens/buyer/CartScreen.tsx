@@ -32,7 +32,7 @@ interface Props {
   onBrowse: () => void;
 }
 
-type Parcel = { key: string; farmNames: string[]; items: CartItem[] };
+type Parcel = { key: string; farmNames: string[]; region: string | null; items: CartItem[] };
 type Quote = { shipping: number; fee: number; minFreight: number | null };
 
 // The last area picked, so the buyer doesn't pick it every time (decision 24/12).
@@ -44,7 +44,7 @@ function groupIntoParcels(items: CartItem[]): Parcel[] {
   const parcels = new Map<string, Parcel>();
   for (const item of items) {
     const key = `farm-${item.farmId}`;
-    const parcel = parcels.get(key) ?? { key, farmNames: [], items: [] };
+    const parcel = parcels.get(key) ?? { key, farmNames: [], region: item.farmRegion ?? null, items: [] };
     const farmName = item.farmName ?? "";
     if (farmName && !parcel.farmNames.includes(farmName)) parcel.farmNames.push(farmName);
     parcel.items.push(item);
@@ -274,7 +274,11 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
                 <Text style={styles.parcelTitle} numberOfLines={1}>
                   {t("cartParcelFrom")} {parcel.farmNames.join(", ")}
                 </Text>
-                <Text style={styles.parcelHint}>{t("cartParcelHint")}</Text>
+                <Text style={styles.parcelHint}>
+                  {parcel.region
+                    ? t("cartParcelRegion").replace("{region}", parcel.region)
+                    : t("cartParcelHint")}
+                </Text>
               </View>
             </View>
 

@@ -270,6 +270,7 @@ class BatchResponse(BaseModel):
     # "2026" or "2026-27"; none for products harvested all year.
     season_label: str | None = None
     farm_name: str | None = None
+    farm_region: str | None = None
     farmer_id: int | None = None
     farmer_verified: bool = False
     farmer_seller_type: str = "FARMER"
