@@ -146,3 +146,45 @@ def test_standards_list_the_size_ranges(api):
     apples = next(p for p in api.c.get("/product-standards").json() if p["product"] == "Μήλα")
     assert apples["size_ranges"][0] == "60–65 mm"
     assert apples["unsized_classes"] == ["CLASS_II"]
+
+
+def test_lower_quality_cannot_cost_more_in_the_same_size(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "100", "price_per_kg": "1.00"},
+        {"quality_class": "CLASS_II", "size_label": "75–80 mm", "total_quantity_kg": "100", "price_per_kg": "1.10"},
+    ]))
+    assert r.status_code == 422
+    assert "Κατηγορία ΙΙ 75–80 mm" in r.json()["detail"]
+
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_grade": "GRADE_A", "size_label": "45–55 mm", "total_quantity_kg": "100", "price_per_kg": "2"},
+        {"quality_grade": "GRADE_C", "size_label": "45–55 mm", "total_quantity_kg": "100", "price_per_kg": "3"},
+    ], product="Πατάτες"))
+    assert r.status_code == 422
+
+
+def test_different_sizes_and_equal_prices_are_allowed(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "65–70 mm", "total_quantity_kg": "100", "price_per_kg": "1.00"},
+        {"quality_class": "CLASS_I", "size_label": "80–85 mm", "total_quantity_kg": "100", "price_per_kg": "1.20"},
+        {"quality_class": "CLASS_I", "size_label": "65–70 mm", "total_quantity_kg": "100", "price_per_kg": "1.00"},
+    ]))
+    assert r.status_code == 201, r.text
+
+
+def test_price_edit_keeps_the_order(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    cats = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "100", "price_per_kg": "1.20"},
+        {"quality_class": "CLASS_I", "size_label": "75–80 mm", "total_quantity_kg": "100", "price_per_kg": "0.90"},
+    ])).json()["categories"]
+    r = api.c.patch(f"/batches/{cats[1]['id']}", headers=api.h(seller), json={"starting_price_per_kg": "1.30"})
+    assert r.status_code == 422
+    assert api.c.get(f"/batches/{cats[1]['id']}").json()["starting_price_per_kg"] == "0.90"
+    r = api.c.patch(f"/batches/{cats[0]['id']}", headers=api.h(seller), json={"starting_price_per_kg": "1.00"})
+    assert r.status_code == 200, r.text

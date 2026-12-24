@@ -706,6 +706,36 @@ def _check_size_range(product_name: str, quality: dict) -> None:
         )
 
 
+# Best quality first: a lower quality may not cost more than a better one of the same size.
+QUALITY_RANK = {"EXTRA": 0, "CLASS_I": 1, "CLASS_II": 2, "GRADE_A": 0, "GRADE_B": 1, "GRADE_C": 2}
+QUALITY_NAMES = {
+    "EXTRA": "Έξτρα", "CLASS_I": "Κατηγορία Ι", "CLASS_II": "Κατηγορία ΙΙ",
+    "GRADE_A": "Ποιότητα A", "GRADE_B": "Ποιότητα B", "GRADE_C": "Ποιότητα C",
+}
+
+
+def _check_price_order(categories: list[tuple[str | None, str | None, Decimal]]) -> None:
+    """Each item is (quality, size_label, price). Within the same size, a lower quality
+    cannot have a higher price per kg than a better one."""
+    for quality, size, price in categories:
+        for other_q, other_size, other_price in categories:
+            if quality not in QUALITY_RANK or other_q not in QUALITY_RANK:
+                continue
+            if (size or "").lower() != (other_size or "").lower():
+                continue
+            if QUALITY_RANK[quality] > QUALITY_RANK[other_q] and price > other_price:
+                where = f" {size}" if size else ""
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Η {QUALITY_NAMES[quality]}{where} δεν μπορεί να είναι ακριβότερη "
+                           f"από την {QUALITY_NAMES[other_q]}{where}.",
+                )
+
+
+def _batch_quality(batch) -> str | None:
+    return batch.quality_class or batch.quality_grade
+
+
 @app.post("/harvests", response_model=HarvestResponse, status_code=status.HTTP_201_CREATED)
 def create_harvest(
     payload: HarvestCreate,
@@ -727,6 +757,7 @@ def create_harvest(
     db.add(harvest)
 
     seen: set[tuple] = set()
+    prices: list[tuple[str | None, str | None, Decimal]] = []
     first: HarvestBatch | None = None
     for category in payload.categories:
         as_batch = BatchCreate(
@@ -749,6 +780,7 @@ def create_harvest(
         if key in seen:
             raise HTTPException(status_code=422, detail="Η ίδια κατηγορία (κλάση και μέγεθος) δόθηκε δύο φορές.")
         seen.add(key)
+        prices.append((quality["quality_class"] or grade, quality["size_label"], category.price_per_kg))
 
         batch = HarvestBatch(
             **{**as_batch.model_dump(exclude={"min_order_kg"}), **quality},
@@ -764,6 +796,7 @@ def create_harvest(
             batch.lot_number = first.lot_number
         db.add(batch)
 
+    _check_price_order(prices)
     db.commit()
     db.refresh(harvest)
     return harvest
@@ -812,6 +845,13 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
     old_product, old_date = batch.product_name, batch.harvest_date
     for field, value in updates.items():
         setattr(batch, field, value)
+
+    # A new price must keep the order of the harvest's other categories.
+    if "starting_price_per_kg" in updates and batch.harvest_id is not None:
+        siblings = db.execute(select(HarvestBatch).where(HarvestBatch.harvest_id == batch.harvest_id)).scalars()
+        _check_price_order([
+            (_batch_quality(b), b.size_label, b.starting_price_per_kg) for b in siblings
+        ])
 
     # A new product or date may move the harvest to another season.
     if batch.product_name != old_product or batch.harvest_date != old_date:

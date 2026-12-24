@@ -57,6 +57,11 @@ const CLASS_KEYS: Record<string, TranslationKey> = {
   CLASS_II: "qualityClassII",
 };
 
+/** Best quality first: a lower quality may not cost more than a better one of the same size. */
+const QUALITY_RANK: Record<string, number> = {
+  EXTRA: 0, CLASS_I: 1, CLASS_II: 2, GRADE_A: 0, GRADE_B: 1, GRADE_C: 2,
+};
+
 /** One plain-language line per quality, for farmers who don't know the EU terms. */
 const QUALITY_HELP_KEYS: Record<string, TranslationKey> = {
   EXTRA: "qualityHelpExtra",
@@ -189,6 +194,29 @@ export default function AddBatchScreen({
       if (!(Number(row.price) > 0)) {
         Alert.alert(t("error"), prefix + t("invalidStartingPrice"));
         return;
+      }
+    }
+
+    const nameOf = (row: CategoryDraft) => {
+      const quality = classBased
+        ? t(CLASS_KEYS[row.quality!] ?? "qualityClassLabel")
+        : `${t("quality")} ${qualityLabel(row.quality)}`;
+      return row.size && row.size !== MIXED_SIZES ? `${quality} ${row.size}` : quality;
+    };
+    const sizeOf = (row: CategoryDraft) => (row.size === MIXED_SIZES ? "" : row.size);
+    for (const lower of categories) {
+      for (const better of categories) {
+        if (
+          sizeOf(lower) === sizeOf(better) &&
+          (QUALITY_RANK[lower.quality!] ?? 0) > (QUALITY_RANK[better.quality!] ?? 0) &&
+          Number(lower.price) > Number(better.price)
+        ) {
+          Alert.alert(
+            t("error"),
+            t("priceOrderError").replace("{lower}", nameOf(lower)).replace("{higher}", nameOf(better))
+          );
+          return;
+        }
       }
     }
 
