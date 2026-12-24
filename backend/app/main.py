@@ -43,6 +43,7 @@ from app.models import (
     FarmerRating,
     PushToken,
 )
+from app.dropoff import pending_deadline
 from app.push import new_order_messages, notify_farmers_of_orders
 from app.account import router as account_router
 from app.verification import check_sales_cap, router as verification_router
@@ -1332,6 +1333,7 @@ def _order_list_item(
         "auto_complete_at": auto_complete_at(shipment, order),
         "dispute_reason": shipment.dispute_reason if shipment else None,
         "has_dispute_photo": bool(shipment and shipment.dispute_photo_key),
+        "dropoff_deadline": pending_deadline(shipment, order),
     }
 
 

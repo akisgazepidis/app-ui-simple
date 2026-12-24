@@ -44,7 +44,7 @@ def _pickup_courier(db: Session, order: Order) -> Courier | None:
     return db.get(Courier, shipment.courier_id) if shipment and shipment.courier_id else None
 
 
-def _refreight(db: Session, order: Order) -> None:
+def refreight(db: Session, order: Order) -> None:
     """Work out again the freight of the order's pickup point within its checkout.
     Orders of one checkout share buyer, creation time and delivery area; the point's freight
     sits on one of them (see _place_orders in main.py)."""
@@ -90,7 +90,7 @@ def apply_weight(db: Session, order: Order, weighed_kg: Decimal) -> Reduction | 
     order.subtotal_amount = _money(order.quantity_kg * order.unit_price_per_kg)
     order.total_amount = _money(order.subtotal_amount + order.commission_amount + order.shipping_amount)
     db.flush()
-    _refreight(db, order)
+    refreight(db, order)
     return Reduction(order=order, ordered_kg=ordered, weighed_kg=order.quantity_kg, old_total=old_total)
 
 

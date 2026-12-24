@@ -175,6 +175,8 @@ export interface BuyerOrder extends Order {
   /** Delivered without the buyer's scan: completes by itself at this time,
    * unless the buyer reports a problem first. */
   auto_complete_at?: string | null;
+  /** While the seller has not handed it to the courier: by when (11:00 the next day). */
+  dropoff_deadline?: string | null;
   dispute_reason?: string | null;
   /** The buyer reported a problem but its photo has not arrived yet: they can send it again. */
   has_dispute_photo?: boolean;

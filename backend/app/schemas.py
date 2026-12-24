@@ -422,6 +422,9 @@ class OrderListItem(OrderResponse):
     auto_complete_at: datetime | None = None
     dispute_reason: str | None = None
     has_dispute_photo: bool = False
+    # While the seller has not yet handed it to the courier: by when (11:00 the next day),
+    # after which it is cancelled at no charge.
+    dropoff_deadline: datetime | None = None
 
 
 class BuyerOrderResponse(OrderListItem):

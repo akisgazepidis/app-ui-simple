@@ -8,12 +8,14 @@ reports as no longer valid (app removed, notifications off) are deleted.
 
 import json
 import urllib.request
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from loguru import logger
 from sqlalchemy import delete, select
 
 from app.db import SessionLocal
+from app.dropoff import deadline_text, dropoff_deadline
 from app.models import Order, PushToken
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
@@ -92,7 +94,8 @@ def new_order_messages(orders: list[Order]) -> list[tuple[int, str, str, dict]]:
         )
         title = "Νέα παραγγελία" if len(farmer_orders) == 1 else f"Νέα παραγγελία ({len(farmer_orders)} προϊόντα)"
         body = f"{who}: {lines}" if who else lines
-        body += ". Πήγαινέ την στον διανομέα της περιοχής σου."
+        deadline = deadline_text(dropoff_deadline(farmer_orders[0].created_at or datetime.now(timezone.utc)))
+        body += f". Πήγαινέ την στον μεταφορέα της περιοχής σου έως {deadline}, αλλιώς ακυρώνεται."
         messages.append((farmer_id, title, body, {"type": "new_order"}))
     return messages
 

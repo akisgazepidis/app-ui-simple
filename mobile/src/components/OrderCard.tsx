@@ -193,6 +193,15 @@ export default function OrderCard({
         </Pressable>
       ) : null}
 
+      {perspective === "buyer" && order.dropoff_deadline && isOpen ? (
+        <View style={styles.notice}>
+          <Ionicons name="time-outline" size={18} color="#92400e" />
+          <Text style={styles.noticeText}>
+            {t("dropoffBuyer").replace("{date}", formatDate(order.dropoff_deadline))}
+          </Text>
+        </View>
+      ) : null}
+
       {order.auto_complete_at && isOpen ? (
         <View style={styles.notice}>
           <Ionicons name="time-outline" size={18} color="#92400e" />

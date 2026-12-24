@@ -56,10 +56,17 @@ def complete_overdue(db: Session, now: datetime | None = None) -> list[int]:
 
 
 def _run_once() -> None:
+    from app.dropoff import cancel_overdue
+    from app.push import notify_farmers_of_orders
+
     with SessionLocal() as db:
         done = complete_overdue(db)
+        cancelled = cancel_overdue(db)
     if done:
         logger.info("Completed by themselves (no scan, no problem reported): orders {}", done)
+    if cancelled:
+        logger.info("Cancelled, not handed to the courier by 11:00: {} message(s)", len(cancelled))
+        notify_farmers_of_orders(cancelled)
 
 
 async def run_auto_complete_forever() -> None:

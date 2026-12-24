@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Text } from "./FixedText";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { FarmerSale } from "../types";
+import { formatDate } from "../utils/date";
 import { uiTheme } from "../theme/uiTheme";
 
 /** Where the farmer takes an order: the courier of the farm's area. */
@@ -16,7 +17,11 @@ export default function CourierPoint({ sale }: { sale: FarmerSale }) {
     <View style={styles.box}>
       <Ionicons name="location-outline" size={20} color={uiTheme.colors.primary} />
       <View style={styles.texts}>
-        <Text style={styles.label}>{t("deliverTo")}</Text>
+        <Text style={styles.label}>
+          {sale.dropoff_deadline
+            ? t("deliverBy").replace("{date}", formatDate(sale.dropoff_deadline))
+            : t("deliverTo")}
+        </Text>
         {sale.courier_name ? <Text style={styles.name}>{sale.courier_name}</Text> : null}
         {sale.courier_address ? <Text style={styles.address}>{sale.courier_address}</Text> : null}
         {phone ? (
