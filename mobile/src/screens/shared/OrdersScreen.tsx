@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -51,6 +53,24 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
   const [scanningOrder, setScanningOrder] = useState<BuyerOrder | null>(null);
   const [problemOrder, setProblemOrder] = useState<BuyerOrder | null>(null);
   const [verification, setVerification] = useState<VerificationInfo | null>(null);
+  /** Farmer with several farms: the farm whose sales are shown (null = all). */
+  const [farmFilter, setFarmFilter] = useState<number | null>(null);
+
+  const salesFarms = useMemo(() => {
+    if (!isFarmer) return [];
+    const farms = new Map<number, string>();
+    for (const order of orders) {
+      if (!farms.has(order.farm_id)) farms.set(order.farm_id, order.farm_name);
+    }
+    return [...farms].map(([id, name]) => ({ id, name }));
+  }, [isFarmer, orders]);
+  const showFarmTabs = salesFarms.length > 1;
+  const activeFarm = showFarmTabs && salesFarms.some((farm) => farm.id === farmFilter)
+    ? farmFilter
+    : null;
+  const shownOrders = activeFarm == null
+    ? orders
+    : orders.filter((order) => order.farm_id === activeFarm);
 
   /** The report is sent once; if only the photo fails, the buyer sends the photo again. */
   const handleReportProblem = async (order: BuyerOrder, reason: string, photoUri: string) => {
@@ -219,7 +239,7 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
           paddingBottom: Math.max(insets.bottom, 16) + 24,
         },
       ]}
-      data={orders}
+      data={shownOrders}
       keyExtractor={(order) => String(order.id)}
       refreshControl={
         <RefreshControl
@@ -237,6 +257,30 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
           </View>
           {isFarmer && verification ? (
             <SalesCapBanner info={verification} onVerify={onOpenVerification} />
+          ) : null}
+          {showFarmTabs ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.tabsRow}
+            >
+              {[{ id: null as number | null, name: t("allFarms") }, ...salesFarms].map((farm) => {
+                const selected = farm.id === activeFarm;
+                return (
+                  <Pressable
+                    key={farm.id ?? "all"}
+                    style={[styles.tab, selected && styles.tabActive]}
+                    onPress={() => setFarmFilter(farm.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.tabText, selected && styles.tabTextActive]}>
+                      {farm.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           ) : null}
         </View>
       }
@@ -308,6 +352,28 @@ const styles = StyleSheet.create({
     fontSize: 21,
     fontWeight: "700",
     color: uiTheme.colors.text,
+  },
+  tabsRow: {
+    gap: 8,
+    alignItems: "center",
+  },
+  tab: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    backgroundColor: uiTheme.colors.surfaceSoft,
+    borderRadius: uiTheme.radius.pill,
+  },
+  tabActive: {
+    backgroundColor: uiTheme.colors.primarySoft,
+  },
+  tabText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: uiTheme.colors.muted,
+  },
+  tabTextActive: {
+    color: uiTheme.colors.primary,
+    fontWeight: "700",
   },
   emptyCard: {
     backgroundColor: uiTheme.colors.surfaceSoft,
