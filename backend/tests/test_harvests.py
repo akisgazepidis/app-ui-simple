@@ -264,3 +264,31 @@ def test_one_harvest_per_product_per_date(api):
     moved = api.c.get(f"/harvests/{first['id']}").json()
     assert moved["harvest_date"] == "2026-12-02"
     assert {c["harvest_date"] for c in moved["categories"]} == {"2026-12-02"}
+
+
+def test_the_old_single_category_endpoint_follows_the_same_rule(api):
+    """POST /batches (older apps) joins the harvest of that product and date, and adds to its category."""
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    harvest = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "CLASS_I", "size_label": "70–75 mm", "total_quantity_kg": "100", "price_per_kg": "1.00"},
+    ])).json()
+    r = api.c.post("/batches", headers=api.h(seller), json={
+        "farm_id": farm_id, "product_name": "Μήλα", "quality_class": "CLASS_I", "quality_grade": "GRADE_B",
+        "size_label": "70–75 mm", "packaging_type": "CRATE", "total_quantity_kg": "40",
+        "starting_price_per_kg": "1.10", "harvest_date": date.today().isoformat()})
+    assert r.status_code == 201, r.text
+    assert r.json()["id"] == harvest["categories"][0]["id"]
+    assert r.json()["total_quantity_kg"] == "140.00"
+    assert r.json()["harvest_id"] == harvest["id"]
+
+
+def test_a_quality_change_cannot_repeat_a_category_of_the_harvest(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    cats = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_grade": "GRADE_A", "size_label": "45–55 mm", "total_quantity_kg": "100", "price_per_kg": "1.00"},
+        {"quality_grade": "GRADE_B", "size_label": "45–55 mm", "total_quantity_kg": "100", "price_per_kg": "0.80"},
+    ], product="Πατάτες")).json()["categories"]
+    r = api.c.patch(f"/batches/{cats[1]['id']}", headers=api.h(seller), json={"quality_grade": "GRADE_A"})
+    assert r.status_code == 409 and "ήδη κατηγορία" in r.json()["detail"]

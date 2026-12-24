@@ -58,6 +58,7 @@ from app.schemas import (
     UserResponse,
     BatchCreate,
     HarvestCreate,
+    HarvestCategoryIn,
     HarvestResponse,
     BatchResponse,
     BatchUpdate,
@@ -682,21 +683,33 @@ def create_batch(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """A harvest of one category (older app versions)."""
-    _farm_for_new_harvest(db, current_user, payload.farm_id, payload.product_name)
-
+    """A harvest of one category (older app versions). It follows the same rules as /harvests:
+    it joins the harvest of that product, variety and date, or adds to its same category."""
     quality = _resolve_quality(payload)
-    batch = HarvestBatch(
-        **{**payload.model_dump(exclude={"min_order_kg"}), **quality},
-        remaining_quantity_kg=payload.total_quantity_kg,
-        status=BatchStatus.OPEN,
+    harvest = _save_harvest(
+        db,
+        current_user,
+        HarvestCreate(
+            farm_id=payload.farm_id,
+            product_id=payload.product_id,
+            product_name=payload.product_name,
+            variety=payload.variety,
+            packaging_type=payload.packaging_type,
+            harvest_date=payload.harvest_date,
+            categories=[HarvestCategoryIn(
+                quality_grade=payload.quality_grade,
+                quality_class=payload.quality_class,
+                size_label=payload.size_label,
+                total_quantity_kg=payload.total_quantity_kg,
+                price_per_kg=payload.starting_price_per_kg,
+            )],
+        ),
+        check_sizes=False,  # older apps never sent a size range
     )
-    batch.product_name = batch.product_name.strip()
-    assign_lot(db, batch)
-    db.add(batch)
-    db.commit()
-    db.refresh(batch)
-    return batch
+    grade = quality.get("quality_grade") or payload.quality_grade
+    key = _category_key(quality["quality_class"], grade, quality["size_label"])
+    return next(b for b in harvest.categories
+                if _category_key(b.quality_class, b.quality_grade, b.size_label) == key)
 
 
 def _check_size_range(product_name: str, quality: dict) -> None:
@@ -778,6 +791,10 @@ def create_harvest(
     and is sold as its own stock. All categories share the harvest's lot number.
     One harvest per product and variety per date (decision 24/12): saving again for the same
     date adds to that harvest; a category it already has gets the new kilos added and the new price."""
+    return _save_harvest(db, current_user, payload)
+
+
+def _save_harvest(db: Session, current_user: User, payload: HarvestCreate, check_sizes: bool = True) -> Harvest:
     product_name = payload.product_name.strip()
     variety = _clean_variety(payload.variety)
     _farm_for_new_harvest(db, current_user, payload.farm_id, product_name)
@@ -811,7 +828,8 @@ def create_harvest(
             harvest_date=payload.harvest_date,
         )
         quality = _resolve_quality(as_batch)
-        _check_size_range(product_name, quality)
+        if check_sizes:
+            _check_size_range(product_name, quality)
         grade = quality.get("quality_grade") or category.quality_grade
         key = _category_key(quality["quality_class"], grade, quality["size_label"])
         if key in seen:
@@ -912,6 +930,13 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
     old_product, old_date = batch.product_name, batch.harvest_date
     for field, value in updates.items():
         setattr(batch, field, value)
+
+    # A new quality may not repeat another category of the same harvest.
+    if "quality_grade" in updates and harvest is not None:
+        key = _category_key(batch.quality_class, batch.quality_grade, batch.size_label)
+        if any(_category_key(b.quality_class, b.quality_grade, b.size_label) == key
+               for b in harvest.categories if b.id != batch.id):
+            raise HTTPException(409, "Αυτή η σοδειά έχει ήδη κατηγορία με αυτή την ποιότητα και μέγεθος.")
 
     # A new price must keep the order of the harvest's other categories.
     if "starting_price_per_kg" in updates and batch.harvest_id is not None:
