@@ -202,3 +202,15 @@ def test_olives_use_the_ioc_categories_and_count_per_kg(api):
         {"quality_class": "EXTRA", "total_quantity_kg": "100", "price_per_kg": "3"},
     ], product="Ελιές"))
     assert r.status_code == 422
+
+
+def test_a_carton_from_an_old_app_becomes_a_crate(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    body = _harvest(farm_id, [
+        {"quality_class": "CLASS_I", "size_label": "70–75 mm", "total_quantity_kg": "100", "price_per_kg": "1"},
+    ])
+    body["packaging_type"] = "CARTON"
+    r = api.c.post("/harvests", headers=api.h(seller), json=body)
+    assert r.status_code == 201, r.text
+    assert r.json()["categories"][0]["packaging_type"] == "CRATE"

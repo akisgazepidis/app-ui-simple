@@ -485,7 +485,7 @@ export const api = {
     product_id?: number | null;
     product_name: string;
     variety?: string | null;
-    packaging_type: "CARTON" | "CRATE" | "SACK";
+    packaging_type: "CRATE" | "SACK";
     harvest_date: string;
     categories: {
       /** For products with an EU standard: EXTRA, CLASS_I or CLASS_II. */
@@ -505,7 +505,7 @@ export const api = {
 
   updateBatch: async (batchId: number, payload: Partial<{
     variety: string | null; quality_grade: "GRADE_A" | "GRADE_B" | "GRADE_C";
-    packaging_type: "CARTON" | "CRATE" | "SACK"; total_quantity_kg: number;
+    packaging_type: "CRATE" | "SACK"; total_quantity_kg: number;
     starting_price_per_kg: number; harvest_date: string;
   }>) => request<Batch>(`/batches/${batchId}`, { method: "PATCH", body: JSON.stringify(payload) }),
 

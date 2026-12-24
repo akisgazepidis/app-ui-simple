@@ -39,7 +39,8 @@ interface AddBatchScreenProps {
 }
 
 
-const PACKAGING_VALUES: PackagingType[] = ["CARTON", "CRATE", "SACK"];
+// Decision 24/12: before packing the harvest comes in crates or sacks only.
+const PACKAGING_VALUES: PackagingType[] = ["CRATE", "SACK"];
 
 function toPackagingType(value?: string | null): PackagingType {
   return PACKAGING_VALUES.includes(value as PackagingType)
@@ -164,7 +165,6 @@ export default function AddBatchScreen({
     label: string;
     value: PackagingType;
   }[] = [
-    { label: t("packagingCarton"), value: "CARTON" },
     { label: t("packagingCrate"), value: "CRATE" },
     { label: t("packagingSack"), value: "SACK" },
   ];

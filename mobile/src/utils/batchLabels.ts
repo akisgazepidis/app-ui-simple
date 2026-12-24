@@ -1,7 +1,8 @@
 import type { TranslationKey } from "../i18n/LanguageContext";
 
 export type QualityGrade = "GRADE_A" | "GRADE_B" | "GRADE_C";
-export type PackagingType = "CARTON" | "CRATE" | "SACK";
+// Before packing the harvest comes in crates or sacks (decision 24/12); old cartons became crates.
+export type PackagingType = "CRATE" | "SACK";
 
 export const QUALITY_GRADES: QualityGrade[] = ["GRADE_A", "GRADE_B", "GRADE_C"];
 
@@ -96,7 +97,6 @@ export function lotCategories<T extends CategoryFields>(lots: T[]): { key: strin
 }
 
 const PACKAGING_KEYS: Record<PackagingType, TranslationKey> = {
-  CARTON: "packagingCarton",
   CRATE: "packagingCrate",
   SACK: "packagingSack",
 };

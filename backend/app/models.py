@@ -26,7 +26,7 @@ class UserRole(str, enum.Enum):
 
 
 class PackagingType(str, enum.Enum):
-    CARTON = "CARTON"   # Χαρτοκιβώτιο
+    CARTON = "CARTON"   # Χαρτοκιβώτιο: no longer offered (decision 24/12), kept for old rows
     CRATE = "CRATE"     # Τελάρο
     SACK = "SACK"       # Σάκος
 

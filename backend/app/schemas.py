@@ -190,6 +190,12 @@ class CatalogSearchItem(BaseModel):
     product_certifications: list[str] = []
 
 
+def _no_carton(value):
+    """Decision 24/12: the seller brings the harvest in crates or sacks, before any packing.
+    An older app may still send a carton: it is taken as a crate."""
+    return PackagingType.CRATE if value in (PackagingType.CARTON, "CARTON") else value
+
+
 class BatchCreate(BaseModel):
     farm_id: int
     product_id: int | None = None
@@ -206,6 +212,8 @@ class BatchCreate(BaseModel):
     min_order_kg: Decimal | None = None
     starting_price_per_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     harvest_date: date
+
+    _packaging = field_validator("packaging_type", mode="before")(_no_carton)
 
 
 class HarvestCategoryIn(BaseModel):
@@ -227,6 +235,8 @@ class HarvestCreate(BaseModel):
     harvest_date: date
     categories: list[HarvestCategoryIn] = Field(min_length=1, max_length=12)
 
+    _packaging = field_validator("packaging_type", mode="before")(_no_carton)
+
 
 class BatchUpdate(BaseModel):
     variety: str | None = Field(default=None, max_length=100)
@@ -235,7 +245,9 @@ class BatchUpdate(BaseModel):
     total_quantity_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     starting_price_per_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     harvest_date: date | None = None
-    
+
+    _packaging = field_validator("packaging_type", mode="before")(_no_carton)
+
 
 class BatchResponse(BaseModel):
     id: int
