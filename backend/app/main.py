@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from app.harvest_seasons import assign_lot, season_for
+from app.default_prices import all_default_prices
 from app.shipping import get_area, min_freight, tiered_freight
 from app.geo import get_float_setting, nearest_hub_within_radius
 from app.hidden_products import is_hidden_product
@@ -605,6 +606,13 @@ def _resolve_quality(payload) -> dict:
         "size_label": payload.size_label or None,
         "quality_grade": LEGACY_GRADE[payload.quality_class],
     }
+
+
+@app.get("/default-prices")
+def list_default_prices():
+    """Suggested price per kg for each quality of each product (proposal 24/12, size not counted).
+    The new harvest shows it as a hint; the seller sets the real price."""
+    return all_default_prices()
 
 
 @app.get("/product-standards")

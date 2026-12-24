@@ -131,6 +131,8 @@ export default function AddBatchScreen({
   );
   // Products with an EU standard use its classes instead of A/B/C (loaded from the server).
   const [standard, setStandard] = useState<ProductStandard | null>(null);
+  // Suggested price per quality for this product, shown as the price field's hint.
+  const [defaultPrices, setDefaultPrices] = useState<Record<string, string>>({});
   const [packagingType, setPackagingType] = useState<PackagingType>(
     toPackagingType(batch?.packaging_type)
   );
@@ -155,6 +157,10 @@ export default function AddBatchScreen({
         const key = productName.trim().toLowerCase();
         setStandard(all.find((p) => p.product.toLowerCase() === key) ?? null);
       })
+      .catch(() => {});
+    api
+      .getDefaultPrices()
+      .then((all) => active && setDefaultPrices(all[productName.trim()] ?? {}))
       .catch(() => {});
     return () => {
       active = false;
@@ -491,7 +497,6 @@ export default function AddBatchScreen({
                     ]}
                     labelOf={(range) => (range === MIXED_SIZES ? t("mixedSizes") : sizeParts(range).value)}
                   />
-                  {standard.size_note ? <Text style={styles.hint}>{standard.size_note}</Text> : null}
                 </>
               ) : null}
 
@@ -510,7 +515,11 @@ export default function AddBatchScreen({
                   <Text style={styles.label}>{t("pricePerKg")}</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="2.40"
+                    placeholder={
+                      row.quality && defaultPrices[row.quality]
+                        ? Number(defaultPrices[row.quality]).toFixed(2)
+                        : "2.40"
+                    }
                     value={row.price}
                     onChangeText={(text) => updateCategory(row.key, { price: sanitizeDecimalInput(text) })}
                     keyboardType="decimal-pad"

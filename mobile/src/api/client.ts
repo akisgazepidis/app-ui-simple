@@ -178,6 +178,11 @@ export const api = {
     );
   },
 
+  /** Suggested price per kg for each quality of each product (shown as a hint in the new harvest). */
+  getDefaultPrices() {
+    return request<Record<string, Record<string, string>>>("/default-prices");
+  },
+
   /** Products that follow an EU marketing standard: classes, size rule and source. */
   getProductStandards() {
     return request<ProductStandard[]>("/product-standards");

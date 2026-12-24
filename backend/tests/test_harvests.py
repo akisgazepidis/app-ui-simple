@@ -214,3 +214,12 @@ def test_a_carton_from_an_old_app_becomes_a_crate(api):
     r = api.c.post("/harvests", headers=api.h(seller), json=body)
     assert r.status_code == 201, r.text
     assert r.json()["categories"][0]["packaging_type"] == "CRATE"
+
+
+def test_default_prices_follow_the_quality(api):
+    prices = api.c.get("/default-prices").json()
+    apples = prices["Μήλα"]
+    assert set(apples) == {"EXTRA", "CLASS_I", "CLASS_II"}
+    assert float(apples["EXTRA"]) > float(apples["CLASS_I"]) > float(apples["CLASS_II"])
+    assert set(prices["Κρεμμύδια"]) == {"CLASS_I", "CLASS_II"}  # onions have no Extra
+    assert set(prices["Φασόλια"]) == {"GRADE_A", "GRADE_B", "GRADE_C"}  # no EU standard
