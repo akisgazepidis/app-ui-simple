@@ -173,7 +173,7 @@ export default function ProductDetailScreen({
                 >
                   <View style={styles.batchTop}>
                     <Text style={styles.batchTitle}>
-                      {harvestLabel(batch, t) || `${t("batch")} #${batch.id}`}
+                      {harvestLabel(batch, t)}
                       {batch.variety ? ` • ${batch.variety}` : ""}
                     </Text>
                     <Text style={styles.batchPrice}>

@@ -507,8 +507,7 @@ export default function CategoryHarvestsScreen({
                           {batch.farmer_seller_type === "COOPERATIVE" ? <CooperativeBadge compact /> : null}
                           {batch.farmer_verified ? <VerifiedBadge compact /> : null}
                           <Text style={styles.gridFarmBadgeText} numberOfLines={2}>
-                            {farmInfoById.get(batch.farm_id)?.farm_name ??
-                              `${t("farm")} #${batch.farm_id}`}
+                            {farmInfoById.get(batch.farm_id)?.farm_name ?? batch.farm_name ?? ""}
                           </Text>
                         </View>
                       </View>
