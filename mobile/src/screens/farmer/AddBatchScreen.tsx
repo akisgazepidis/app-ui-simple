@@ -57,6 +57,16 @@ const CLASS_KEYS: Record<string, TranslationKey> = {
   CLASS_II: "qualityClassII",
 };
 
+/** One plain-language line per quality, for farmers who don't know the EU terms. */
+const QUALITY_HELP_KEYS: Record<string, TranslationKey> = {
+  EXTRA: "qualityHelpExtra",
+  CLASS_I: "qualityHelpI",
+  CLASS_II: "qualityHelpII",
+  GRADE_A: "qualityHelpA",
+  GRADE_B: "qualityHelpB",
+  GRADE_C: "qualityHelpC",
+};
+
 type CategoryDraft = {
   key: number;
   /** EU class (EXTRA, CLASS_I, CLASS_II) or, for products without classes, the A/B/C grade. */
@@ -369,11 +379,20 @@ export default function AddBatchScreen({
         {categories.map((row, index) => {
           const classBased = !!standard && standard.classes.length > 0;
           const options: string[] = classBased ? standard!.classes : QUALITY_GRADES;
+          const qualityName = (option: string) =>
+            classBased ? t(CLASS_KEYS[option] ?? "qualityClassLabel") : `${t("quality")} ${qualityLabel(option)}`;
+          const sizeName = row.size === MIXED_SIZES ? t("mixedSizes") : row.size;
+          const title = row.quality
+            ? [qualityName(row.quality), sizeName].filter(Boolean).join(" · ")
+            : t("categoryNew");
           return (
-            <View key={row.key} style={styles.categoryCard}>
+            <View key={row.key} style={styles.categoryBlock}>
               <View style={styles.categoryHeader}>
-                <Text style={styles.categoryTitle}>
-                  {t("categoryTitle")} {index + 1}
+                <View style={styles.categoryBadge}>
+                  <Text style={styles.categoryBadgeText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.categoryTitle} numberOfLines={1}>
+                  {title}
                 </Text>
                 {categories.length > 1 ? (
                   <Pressable
@@ -389,13 +408,14 @@ export default function AddBatchScreen({
               <Text style={styles.label}>
                 {t(classBased ? "qualityClassLabel" : "qualityRequiredLabel")}
               </Text>
-              <View style={styles.pillsRow}>
+              <View style={styles.qualityList}>
                 {options.map((option) => {
                   const active = row.quality === option;
+                  const help = QUALITY_HELP_KEYS[option];
                   return (
                     <Pressable
                       key={option}
-                      style={[styles.pill, styles.gradePill, active && styles.pillActive]}
+                      style={[styles.qualityOption, active && styles.qualityOptionActive]}
                       onPress={() =>
                         updateCategory(row.key, {
                           quality: option,
@@ -405,12 +425,18 @@ export default function AddBatchScreen({
                             : {}),
                         })
                       }
-                      accessibilityRole="button"
+                      accessibilityRole="radio"
                       accessibilityState={{ selected: active }}
                     >
-                      <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                        {classBased ? t(CLASS_KEYS[option] ?? "qualityClassLabel") : qualityLabel(option)}
-                      </Text>
+                      <View style={[styles.radio, active && styles.radioActive]}>
+                        {active ? <View style={styles.radioDot} /> : null}
+                      </View>
+                      <View style={styles.qualityTextWrap}>
+                        <Text style={[styles.qualityName, active && styles.pillTextActive]}>
+                          {qualityName(option)}
+                        </Text>
+                        {help ? <Text style={styles.qualityHelp}>{t(help)}</Text> : null}
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -430,7 +456,7 @@ export default function AddBatchScreen({
                       return (
                         <Pressable
                           key={range}
-                          style={[styles.sizePill, active && styles.pillActive]}
+                          style={[styles.sizePill, active && styles.sizePillActive]}
                           onPress={() => updateCategory(row.key, { size: range })}
                           accessibilityRole="button"
                           accessibilityState={{ selected: active }}
@@ -579,23 +605,88 @@ const styles = StyleSheet.create({
     color: uiTheme.colors.text,
     marginTop: 8,
   },
-  categoryCard: {
-    borderWidth: 1,
-    borderColor: uiTheme.colors.outline,
-    borderRadius: uiTheme.radius.control,
-    backgroundColor: uiTheme.colors.surface,
-    padding: 12,
+  categoryBlock: {
+    borderLeftWidth: 3,
+    borderLeftColor: uiTheme.colors.primary,
+    paddingLeft: 12,
+    paddingVertical: 4,
+    marginTop: 4,
     gap: 8,
   },
   categoryHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
+  },
+  categoryBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: uiTheme.colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  categoryBadgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: uiTheme.colors.surface,
   },
   categoryTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  qualityList: {
+    gap: 6,
+  },
+  qualityOption: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    backgroundColor: uiTheme.colors.background,
+  },
+  qualityOptionActive: {
+    backgroundColor: uiTheme.colors.primarySoft,
+    borderColor: uiTheme.colors.primary,
+  },
+  radio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: uiTheme.colors.muted,
+    marginTop: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radioActive: {
+    borderColor: uiTheme.colors.primary,
+  },
+  radioDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: uiTheme.colors.primary,
+  },
+  qualityTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  qualityName: {
     fontSize: 14,
     fontWeight: "700",
     color: uiTheme.colors.text,
+  },
+  qualityHelp: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: uiTheme.colors.muted,
   },
   removeText: {
     fontSize: 13,
@@ -634,7 +725,11 @@ const styles = StyleSheet.create({
     borderRadius: uiTheme.radius.pill,
     borderWidth: 1,
     borderColor: uiTheme.colors.outline,
-    backgroundColor: uiTheme.colors.surface,
+    backgroundColor: uiTheme.colors.background,
+  },
+  sizePillActive: {
+    backgroundColor: uiTheme.colors.primarySoft,
+    borderColor: uiTheme.colors.primary,
   },
   pillsRow: {
     flexDirection: "row",
