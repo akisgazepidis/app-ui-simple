@@ -844,7 +844,7 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
         sold = batch.total_quantity_kg - batch.remaining_quantity_kg
         new_total = updates["total_quantity_kg"]
         if new_total < sold:
-            raise HTTPException(400, f"Total cannot be less than already sold ({sold} kg)")
+            raise HTTPException(400, f"Τα κιλά δεν μπορούν να είναι λιγότερα από όσα έχουν ήδη πουληθεί ({sold.normalize():f} kg).")
         batch.remaining_quantity_kg = new_total - sold
         if batch.remaining_quantity_kg == 0:
             batch.status = BatchStatus.SOLD_OUT
