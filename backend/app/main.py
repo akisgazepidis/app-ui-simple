@@ -1194,6 +1194,8 @@ def _order_list_item(
         "quality_grade": batch.quality_grade,
         "size_label": batch.size_label,
         "lot_number": batch.lot_number,
+        "pickup_weight_kg": shipment.pickup_weight_kg if shipment else None,
+        "ordered_quantity_kg": order.ordered_quantity_kg,
         "farm_id": farm.id,
         "farm_name": farm.name,
         "shipment_status": shipment.status if shipment else None,

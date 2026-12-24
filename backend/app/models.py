@@ -357,6 +357,8 @@ class Order(Base):
     delivery_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     delivery_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_area_id: Mapped[int | None] = mapped_column(ForeignKey("delivery_areas.id"), nullable=True)
+    # What the buyer ordered, kept when the weighing at pickup lowered quantity_kg (decision 24/12).
+    ordered_quantity_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
 
     batch: Mapped["HarvestBatch"] = relationship(back_populates="orders")
     buyer: Mapped["User"] = relationship(back_populates="orders")
@@ -423,6 +425,8 @@ class Shipment(Base):
     )
     dropoff_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     dropoff_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Kilos the courier weighed at pickup (equal to the order when they tapped «Το βάρος συμφωνεί»).
+    pickup_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     delivery_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivery_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

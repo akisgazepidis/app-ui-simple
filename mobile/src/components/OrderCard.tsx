@@ -148,6 +148,22 @@ export default function OrderCard({
         {euro(order.shipping_amount)}
       </Text>
 
+      {/* Weighing at pickup: a lowered order is shown clearly to both sides. */}
+      {order.ordered_quantity_kg != null ? (
+        <View style={styles.notice}>
+          <Ionicons name="scale-outline" size={18} color="#92400e" />
+          <Text style={styles.noticeText}>
+            {t("weighedLower")
+              .replace("{weighed}", String(Number(order.quantity_kg)))
+              .replace("{ordered}", String(Number(order.ordered_quantity_kg)))}
+          </Text>
+        </View>
+      ) : order.pickup_weight_kg != null ? (
+        <Text style={styles.meta}>
+          {t("weighedAtPickup")}: {Number(order.pickup_weight_kg)} kg
+        </Text>
+      ) : null}
+
       {pickupSale ? <CourierPoint sale={pickupSale} /> : null}
 
       {pickupSale && onHandToCourier ? (

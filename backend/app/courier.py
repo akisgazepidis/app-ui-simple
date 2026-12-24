@@ -2,8 +2,9 @@
 
 Flow:
 - The farmer shows a QR (the pickup link /c/<pickup code>) from the app.
-- The courier scans it with the phone camera. Signed in, one tap on
-  "Παρέλαβα" assigns the parcel to them and puts the order in transit.
+- The courier scans it with the phone camera. Signed in, they weigh the parcel and tap
+  «Το βάρος συμφωνεί» or enter the weighed kilos per product (app/weighing.py); that assigns
+  the parcel to them and puts the order in transit.
 - /courier ("Οι μεταφορές μου") lists the courier's parcels with the
   recipient's details; each opens the delivery QR, which the buyer scans in
   the app to complete the order (see /deliveries/confirm in main.py).
@@ -28,12 +29,13 @@ import secrets
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from urllib.parse import quote, urlparse
 
 import qrcode
 import qrcode.image.svg
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from jose import JWTError, jwt
 from loguru import logger
@@ -44,6 +46,8 @@ from app.auth import ALGORITHM, SECRET_KEY, verify_password
 from app.db import get_db
 from app.autocomplete import AUTO_COMPLETE_DAYS
 from app.models import Courier, Farm, HarvestBatch, Order, OrderStatus, Shipment, ShipmentStatus, User
+from app.push import notify_farmers_of_orders
+from app.weighing import apply_weight, reduction_messages, tolerance
 
 router = APIRouter(include_in_schema=False)
 
@@ -636,12 +640,8 @@ def pickup_page(pickup_code: str, request: Request, db: Session = Depends(get_db
         if courier and not _may_pick_up(pending, courier):
             action = "<div class='card'><p>Αυτή η αποστολή έχει ανατεθεί σε άλλον διανομέα.</p></div>"
         elif courier:
-            what = "τα προϊόντα" if len(open_rows) > 1 else "τη σοδειά"
-            action = f"""
-<form method="post" class="card">
-  <p>Επιβεβαίωσε ότι ο παραγωγός σού παρέδωσε {what}.</p>
-  <button class="btn" type="submit">Παρέλαβα</button>
-</form>"""
+            bad_kg = request.query_params.get("error") == "kg"
+            action = _weigh_form(db, pending, error=WEIGHT_ERROR if bad_kg else None)
         else:
             action = "<p>Συνδέσου ως διανομέας για να καταχωρήσεις την παραλαβή.</p>" + _login_form(f"/c/{pickup_code}")
     elif all(r[0].status == ShipmentStatus.ACCEPTED for r in open_rows):
@@ -653,8 +653,48 @@ def pickup_page(pickup_code: str, request: Request, db: Session = Depends(get_db
     return _page("Παραλαβή αποστολής", body, courier)
 
 
+WEIGHT_ERROR = "Τα κιλά πρέπει να είναι θετικός αριθμός, π.χ. 98,5."
+
+
+def _weigh_form(db: Session, pending, error: str | None = None) -> str:
+    """Weigh, then confirm: one field per product, empty means the weight agrees."""
+    pct = f"{tolerance(db) * 100:g}"
+    fields = "".join(
+        f"""
+  <label for="kg_{order.id}">{_e(batch.product_name)}{f" · {_e(batch.variety)}" if batch.variety else ""}
+    — παραγγελία {float(order.quantity_kg):g} kg</label>
+  <input id="kg_{order.id}" name="kg_{order.id}" inputmode="decimal" placeholder="{float(order.quantity_kg):g}">"""
+        for _s, order, batch, _f in pending
+    )
+    error_html = f'<div class="error">{_e(error)}</div>' if error else ""
+    return f"""
+<form method="post" class="card">
+  <h2>Ζύγιση</h2>
+  {error_html}
+  <p>Ζύγισε και επιβεβαίωσε. Αν το βάρος διαφέρει, γράψε τα κιλά που ζύγισες· κενό σημαίνει ότι συμφωνεί.
+  Έως {pct}% λιγότερα δεν αλλάζει τίποτα· λιγότερα από αυτό μειώνουν την παραγγελία.</p>
+  <button class="btn" type="submit" name="mode" value="agree">Το βάρος συμφωνεί — Παρέλαβα</button>
+  {fields}
+  <button class="btn secondary" type="submit" name="mode" value="weighed">Παρέλαβα με αυτά τα κιλά</button>
+</form>"""
+
+
+def _parse_kg(raw: str) -> Decimal | None:
+    """A weighed amount from the form, or None when the field was left empty."""
+    text = (raw or "").strip().replace(",", ".")
+    if not text:
+        return None
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        raise ValueError(text)
+    if not value.is_finite() or value <= 0 or value > Decimal("100000"):
+        raise ValueError(text)
+    return value
+
+
 @router.post("/c/{pickup_code}", response_class=HTMLResponse)
-def pickup(pickup_code: str, request: Request, db: Session = Depends(get_db)):
+async def pickup(pickup_code: str, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     if not _same_origin(request):
         return _page("Σφάλμα", "<h1>Μη έγκυρο αίτημα</h1>", status_code=403)
 
@@ -676,15 +716,34 @@ def pickup(pickup_code: str, request: Request, db: Session = Depends(get_db)):
         and shipment.courier_id in (None, courier.id)
     ]
     if picked:
+        form = await request.form()
+        weighed: dict[int, Decimal | None] = {}
+        if form.get("mode") == "weighed":
+            try:
+                weighed = {order.id: _parse_kg(str(form.get(f"kg_{order.id}", ""))) for _s, order in picked}
+            except ValueError:
+                db.rollback()
+                return RedirectResponse(f"/c/{quote(pickup_code)}?error=kg", status_code=303)
         now = datetime.now(timezone.utc)
+        reductions = []
         for shipment, order in picked:
+            kg = weighed.get(order.id)
+            shipment.pickup_weight_kg = kg if kg is not None else order.quantity_kg
+            if kg is not None:
+                reduction = apply_weight(db, order, kg)
+                if reduction:
+                    reductions.append(reduction)
             shipment.status = ShipmentStatus.DROPPED_OFF
             shipment.dropoff_scanned_at = now
             shipment.courier_id = courier.id
             if order.status == OrderStatus.ESCROW_LOCKED:
                 order.status = OrderStatus.IN_TRANSIT
+        messages = reduction_messages(db, reductions)
         db.commit()
-        logger.info("Courier {} picked up shipments {}", courier.id, [s.id for s, _ in picked])
+        logger.info("Courier {} picked up shipments {} (lowered orders {})", courier.id,
+                    [s.id for s, _ in picked], [r.order.id for r in reductions])
+        if messages:
+            background.add_task(notify_farmers_of_orders, messages)
     else:
         db.rollback()
 
