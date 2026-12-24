@@ -188,3 +188,17 @@ def test_price_edit_keeps_the_order(api):
     assert api.c.get(f"/batches/{cats[1]['id']}").json()["starting_price_per_kg"] == "0.90"
     r = api.c.patch(f"/batches/{cats[0]['id']}", headers=api.h(seller), json={"starting_price_per_kg": "1.00"})
     assert r.status_code == 200, r.text
+
+
+def test_olives_use_the_ioc_categories_and_count_per_kg(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "181–200 /kg", "total_quantity_kg": "100", "price_per_kg": "3"},
+        {"quality_class": "CLASS_I", "size_label": "201–230 /kg", "total_quantity_kg": "100", "price_per_kg": "2.5"},
+    ], product="Ελιές"))
+    assert r.status_code == 201, r.text
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "total_quantity_kg": "100", "price_per_kg": "3"},
+    ], product="Ελιές"))
+    assert r.status_code == 422

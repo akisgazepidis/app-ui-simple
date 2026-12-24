@@ -247,6 +247,14 @@ STANDARDS: dict[str, dict] = {
         "size_note": "Αριθμός τεμαχίων ανά 100 g (π.χ. <71, 71–85, 85–99, 99–113, >113) ή κόσκινο· υποχρεωτικό για Έξτρα και Ι",
     },
     "Γκρέιπφρουτ": {**_LISTED, "size_note": "Κανόνας μεγέθους προς επιβεβαίωση"},
+    # Table olives have no EU or UNECE standard: the International Olive Council trade standard applies
+    # (decision 24/12). Categories Extra, First, Second; size by number of fruits per kg (section 2.5).
+    "Ελιές": {
+        "check": "primary", "level": "ioc",
+        "source": "https://www.internationaloliveoil.org/wp-content/uploads/2019/11/COI-OT-NC1-2004-Eng.pdf",
+        "size_kind": "count_per_kg",
+        "size_note": "Αριθμός καρπών ανά κιλό (πρότυπο IOC)· λιγότεροι καρποί = μεγαλύτερη ελιά",
+    },
 }
 
 

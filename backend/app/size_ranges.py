@@ -10,6 +10,10 @@ Products without an entry ask for no size.
 """
 
 SIZE_RANGES: dict[str, dict] = {
+    # Table olives, IOC trade standard scale (fruits per kg); above 410 the standard steps by 50.
+    "Ελιές": {
+        "ranges": ["60–70 /kg", "71–80 /kg", "81–90 /kg", "91–100 /kg", "101–110 /kg", "111–120 /kg", "121–140 /kg", "141–160 /kg", "161–180 /kg", "181–200 /kg", "201–230 /kg", "231–260 /kg", "261–290 /kg", "291–320 /kg", "321–350 /kg", "351–380 /kg", "381–410 /kg", "411+ /kg"],
+    },
     "Μήλα": {
         "ranges": ["60–65 mm", "65–70 mm", "70–75 mm", "75–80 mm", "80–85 mm", "85+ mm"],
         # Class II packed loose: no uniformity requirement.
