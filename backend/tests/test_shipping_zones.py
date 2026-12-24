@@ -89,3 +89,31 @@ def test_small_orders_pay_the_minimum_freight_of_15(api, seeded):
     r = _buy(api, api.user("buyer"), batch, "30.00", 1)
     assert r.status_code == 201, r.text
     assert Decimal(r.json()["shipping_amount"]) == Decimal("15.00")
+
+
+def test_checkout_quote_is_what_the_cart_purchase_charges(api, seeded):
+    """Plan 24/12, commit 6: the checkout asks /pricing/quote with the whole cart; freight is per
+    collection centre, so two centres pay two freights (here the €15 minimum each)."""
+    in_hub = _farmer_in_hub(api)
+    farmer = api.seller("farmer2")
+    farm = api.c.post("/farms", headers=api.h(farmer), json={"name": "G", "region": "Αττική"}).json()
+    no_hub = api.c.post("/batches", headers=api.h(farmer), json={
+        "farm_id": farm["id"], "product_name": "Πατάτες", "quality_grade": "GRADE_A",
+        "packaging_type": "CRATE", "total_quantity_kg": "500", "starting_price_per_kg": "1",
+        "harvest_date": "2026-12-23"}).json()
+    items = [{"batch_id": in_hub["id"], "quantity_kg": "40"}, {"batch_id": no_hub["id"], "quantity_kg": "40"}]
+
+    q = api.c.post("/pricing/quote", json={"area_id": 1, "items": items})
+    assert q.status_code == 200, q.text
+    # 40 kg × 0.35 = €14 → €15 minimum, once per centre.
+    assert Decimal(q.json()["shipping_amount"]) == Decimal("30.00")
+
+    buyer = api.user("buyer")
+    r = api.c.post("/orders/checkout", headers=api.h(buyer),
+                   json={"items": items, "delivery": {**DELIVERY, "delivery_area_id": 1}})
+    assert r.status_code == 201, r.text
+    assert sum(Decimal(o["shipping_amount"]) for o in r.json()) == Decimal(q.json()["shipping_amount"])
+
+    # A far area below its minimum: a clear message before the purchase.
+    q = api.c.post("/pricing/quote", json={"area_id": 2, "items": items})
+    assert q.status_code == 400 and "100 kg" in q.json()["detail"]

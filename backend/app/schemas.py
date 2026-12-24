@@ -374,6 +374,13 @@ class CartCheckout(BaseModel):
     delivery: DeliveryDetails
 
 
+class ShippingQuoteRequest(BaseModel):
+    """The cart's lines and delivery area: the checkout asks what the purchase will charge."""
+
+    area_id: int
+    items: list[CartLine] = Field(min_length=1, max_length=50)
+
+
 class OrderResponse(BaseModel):
     id: int
     batch_id: int

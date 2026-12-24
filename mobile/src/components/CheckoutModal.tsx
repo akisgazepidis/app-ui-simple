@@ -18,6 +18,7 @@ import { KEYBOARD_SCROLL_PROPS } from "../utils/keyboard";
 import { uiTheme } from "../theme/uiTheme";
 
 export interface CheckoutLine {
+  batchId: number;
   productName: string;
   variety?: string | null;
   quantityKg: number;
@@ -29,8 +30,8 @@ export interface CheckoutItem {
   variety?: string | null;
   quantityKg: number;
   productsTotal: number;
-  /** Every product, when buying the cart. */
-  lines?: CheckoutLine[];
+  /** Every product of the cart. */
+  lines: CheckoutLine[];
   /** Parcels (one per farmer); shipping is charged per parcel. */
   parcels?: number;
 }
@@ -66,6 +67,9 @@ export default function CheckoutModal({
   const [areas, setAreas] = useState<DeliveryArea[]>([]);
   const [areaId, setAreaId] = useState<number | null>(null);
   const [areaShipping, setAreaShipping] = useState<number | null>(null);
+  const [areaFee, setAreaFee] = useState<number>(0);
+  // The server's reason when the cart cannot go to the picked area (e.g. below the minimum).
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   // Lowest freight per collection centre (decision 24/12), shown under the price summary.
   const [minFreight, setMinFreight] = useState<number | null>(null);
 
@@ -76,21 +80,31 @@ export default function CheckoutModal({
     api.getDeliveryAreas().then(setAreas).catch(() => setAreas([]));
   }, [item]);
 
-  // Freight for the picked area, tiered per kg as the server will charge it.
+  // The server works out the whole cart for the picked area with the purchase's own
+  // calculation (freight per collection centre), so the total shown is the total charged.
   useEffect(() => {
+    setQuoteError(null);
     if (!item || areaId == null) {
       setAreaShipping(null);
       return;
     }
     let active = true;
     api
-      .getPricing(areaId, item.quantityKg)
+      .quotePricing(
+        areaId,
+        item.lines.map((line) => ({ batch_id: line.batchId, quantity_kg: line.quantityKg }))
+      )
       .then((data) => {
         if (!active) return;
         setAreaShipping(Number(data.shipping_amount));
+        setAreaFee(Number(data.commission_amount));
         setMinFreight(data.min_freight_amount ? Number(data.min_freight_amount) : null);
       })
-      .catch(() => active && setAreaShipping(null));
+      .catch((err) => {
+        if (!active) return;
+        setAreaShipping(null);
+        setQuoteError(err instanceof Error ? err.message : t("error"));
+      });
     return () => {
       active = false;
     };
@@ -143,6 +157,10 @@ export default function CheckoutModal({
       Alert.alert(t("error"), t("deliveryAreaRequired"));
       return;
     }
+    if (quoteError) {
+      Alert.alert(t("error"), quoteError);
+      return;
+    }
     if (trimmed.phone.replace(/[^0-9]/g, "").length < 6) {
       Alert.alert(t("error"), t("deliveryPhoneInvalid"));
       return;
@@ -161,10 +179,10 @@ export default function CheckoutModal({
   };
 
   const parcels = item?.parcels ?? 1;
-  // With an area the freight is one per-kg amount for the whole order, not a fee per parcel.
+  // With an area the server's quote already covers the whole cart, not a fee per parcel.
   const perArea = areaId != null && areaShipping != null;
   const shownPricing: Pricing = perArea
-    ? { shippingAmount: areaShipping, commissionAmount: pricing.commissionAmount * parcels }
+    ? { shippingAmount: areaShipping, commissionAmount: areaFee }
     : pricing;
   const shownParcels = perArea ? 1 : parcels;
   const total = item
@@ -193,7 +211,7 @@ export default function CheckoutModal({
             {...KEYBOARD_SCROLL_PROPS}
           >
             <View style={styles.card}>
-              {(item.lines ?? [item]).map((line, index) => (
+              {item.lines.map((line, index) => (
                 <View key={index} style={styles.lineRow}>
                   <ProductIcon name={line.productName} style={styles.lineIcon} />
                   <View style={styles.lineText}>
@@ -238,6 +256,7 @@ export default function CheckoutModal({
                     </Pressable>
                   ))}
                 </View>
+                {quoteError ? <Text style={styles.quoteError}>{quoteError}</Text> : null}
               </>
             ) : null}
 
@@ -330,6 +349,7 @@ function Field({
 
 const styles = StyleSheet.create({
   areaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
+  quoteError: { color: "#b91c1c", fontSize: 14, lineHeight: 19, marginTop: -6, marginBottom: 16 },
   areaChip: {
     borderWidth: 1,
     borderColor: uiTheme.colors.outline,

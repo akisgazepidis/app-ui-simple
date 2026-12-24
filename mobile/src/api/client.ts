@@ -190,6 +190,14 @@ export const api = {
     );
   },
 
+  /** What the cart's purchase will charge for this area (same calculation as the purchase). */
+  quotePricing(areaId: number, items: { batch_id: number; quantity_kg: number }[]) {
+    return request<{ shipping_amount: string; commission_amount: string; min_freight_amount?: string }>(
+      "/pricing/quote",
+      { method: "POST", body: JSON.stringify({ area_id: areaId, items }) }
+    );
+  },
+
   /** Suggested price per kg for each quality of each product (shown as a hint in the new harvest). */
   getDefaultPrices() {
     return request<Record<string, Record<string, string>>>("/default-prices");

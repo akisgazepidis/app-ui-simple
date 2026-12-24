@@ -124,6 +124,7 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
       productsTotal,
       parcels: parcels.length,
       lines: items.map((item) => ({
+        batchId: item.batchId,
         productName: item.productName,
         variety: item.variety,
         quantityKg: item.quantityKg,

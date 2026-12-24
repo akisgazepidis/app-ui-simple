@@ -51,6 +51,7 @@ from app.autocomplete import auto_complete_at, run_auto_complete_forever
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from app.schemas import (
+    ShippingQuoteRequest,
     ProfileUpdate,
     TokenResponse,
     UserRegister,
@@ -915,6 +916,33 @@ def get_pricing(area_id: int | None = None, kg: Decimal | None = None, db: Sessi
     )
 
 
+@app.post("/pricing/quote", response_model=PricingResponse)
+def quote_pricing(payload: ShippingQuoteRequest, db: Session = Depends(get_db)):
+    """What the cart's purchase will charge for the picked area: freight per collection centre
+    (same function as the purchase) and the fee per parcel (one per farmer)."""
+    ids = [line.batch_id for line in payload.items]
+    found = {
+        batch.id: (batch, farm)
+        for batch, farm in db.execute(
+            select(HarvestBatch, Farm).join(Farm, Farm.id == HarvestBatch.farm_id).where(HarvestBatch.id.in_(ids))
+        ).all()
+    }
+    if len(found) != len(set(ids)):
+        raise HTTPException(status_code=404, detail="Κάποιο προϊόν του καλαθιού δεν υπάρχει πια.")
+
+    def fail(code: int, _batch, message: str):
+        raise HTTPException(status_code=code, detail=message)
+
+    lines = [_Line(line.batch_id, line.quantity_kg) for line in payload.items]
+    hub_freight, _area = _freight_by_hub(db, lines, found, payload.area_id, fail)
+    parcels = len({found[line.batch_id][1].owner_id for line in lines})
+    return PricingResponse(
+        shipping_amount=money(sum(hub_freight.values(), Decimal("0"))),
+        commission_amount=money(DEFAULT_COMMISSION_AMOUNT * parcels),
+        min_freight_amount=min_freight(db),
+    )
+
+
 # --- Direct purchases --------------------------------------------------------
 # A buyer's purchase is final: it reserves stock and creates the order and its
 # shipment in one step, with no approval from the farmer.
@@ -967,14 +995,15 @@ def _check_order_limits(db: Session, lines, found, fail) -> None:
         fail(400, None, f"Maximum order is {max_kg} kg")
 
 
-def _freight_by_hub(db: Session, lines, found, delivery: DeliveryDetails, fail):
+def _freight_by_hub(db: Session, lines, found, area_id: int | None, fail):
     """With a delivery area: tiered freight per collection centre, plus the 100 kg minimum for zone C.
-    Returns ({hub_id: freight}, area), or ({}, None) when the old flat fee applies."""
-    if delivery.delivery_area_id is None:
+    Returns ({hub_id: freight}, area), or ({}, None) when the old flat fee applies.
+    The checkout's quote (/pricing/quote) uses the same function, so it shows what is charged."""
+    if area_id is None:
         return {}, None
-    area = get_area(db, delivery.delivery_area_id)
+    area = get_area(db, area_id)
     if area is None:
-        fail(400, None, "Unknown delivery area")
+        fail(400, None, "Η περιοχή παράδοσης δεν υπάρχει.")
     kg_by_hub: dict[int | None, Decimal] = {}
     for line in lines:
         _, farm = found[line.batch_id]
@@ -990,9 +1019,9 @@ def _freight_by_hub(db: Session, lines, found, delivery: DeliveryDetails, fail):
                 select(DeliveryArea).where(DeliveryArea.hub_id == hub_id, DeliveryArea.name == area.name)
             ).scalar_one_or_none()
         if hub_area is None:
-            fail(400, None, "This delivery area is not served from the collection centre of the products")
+            fail(400, None, "Αυτή η περιοχή δεν εξυπηρετείται από το κέντρο συλλογής των προϊόντων.")
         if hub_area.distance_zone == "C" and kg < far_min:
-            fail(400, None, f"Minimum for this area is {far_min} kg per collection centre")
+            fail(400, None, f"Για αυτή την περιοχή το ελάχιστο είναι {far_min.normalize():f} kg ανά κέντρο συλλογής.")
         result[hub_id] = tiered_freight(db, hub_area.distance_zone, kg)
     return result, area
 
@@ -1043,7 +1072,7 @@ def _place_orders(
     check_sales_cap(db, per_farmer)
 
     delivery = _clean_delivery(delivery)
-    hub_freight, area = _freight_by_hub(db, lines, found, delivery, fail)
+    hub_freight, area = _freight_by_hub(db, lines, found, delivery.delivery_area_id, fail)
     freight_charged: set[int | None] = set()
     parcels: dict[int, tuple[str, str, int | None]] = {}
     orders: list[Order] = []
