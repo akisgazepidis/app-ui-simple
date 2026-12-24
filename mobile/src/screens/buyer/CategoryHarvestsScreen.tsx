@@ -523,7 +523,7 @@ export default function CategoryHarvestsScreen({
                       <Text style={[styles.gridMeta, styles.gridVariety]} numberOfLines={1}>
                         {batch.size_label?.trim() ? `${t("size")}: ${batch.size_label.trim()}` : "\u00A0"}
                       </Text>
-                      <View style={styles.titleRow}>
+                      <View style={[styles.titleRow, styles.gridDateRow]}>
                         <Text style={[styles.gridMeta, styles.titleShrink]} numberOfLines={1}>
                           {formatDate(batch.harvest_date) || "\u00A0"}
                         </Text>
@@ -714,6 +714,9 @@ const styles = StyleSheet.create({
   gridCover: {
     width: "100%",
     height: 130,
+  },
+  gridDateRow: {
+    marginTop: 8,
   },
   gridCoverFallback: {
     backgroundColor: uiTheme.colors.primarySoft,
