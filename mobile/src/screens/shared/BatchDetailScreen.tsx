@@ -7,7 +7,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { packagingLabel, qualityLabel } from "../../utils/batchLabels";
+import { batchQualityText, lotCategories, packagingLabel } from "../../utils/batchLabels";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import { Text, TextInput } from "../../components/FixedText";
@@ -44,6 +44,13 @@ export default function BatchDetailScreen({
   const [batch, setBatch] = useState<Batch | null>(null);
   const [loading, setLoading] = useState(true);
   const [quantityKg, setQuantityKg] = useState("");
+  // The other categories of the same harvest, so the buyer can switch before buying.
+  const [categories, setCategories] = useState<Batch[]>([]);
+
+  const chooseCategory = (category: Batch) => {
+    setBatch(category);
+    setQuantityKg(String(defaultPurchaseQuantity(category)));
+  };
 
   useEffect(() => {
     const loadBatch = async () => {
@@ -51,6 +58,13 @@ export default function BatchDetailScreen({
         const data = await api.getBatch(batchId);
         setBatch(data);
         setQuantityKg(String(defaultPurchaseQuantity(data)));
+        if (data.harvest_id) {
+          const harvest = await api.getHarvest(data.harvest_id).catch(() => null);
+          const open = (harvest?.categories ?? []).filter(
+            (c) => c.id === data.id || (c.status === "OPEN" && Number(c.remaining_quantity_kg) > 0)
+          );
+          setCategories(lotCategories(open).flatMap((group) => group.lots));
+        }
       } catch (err: any) {
         Alert.alert(t("error"), err?.message || t("batchLoadFailed"));
       } finally {
@@ -119,6 +133,33 @@ export default function BatchDetailScreen({
               ) : null}
             </View>
           </View>
+
+          {categories.length > 1 ? (
+            <>
+              <Text style={styles.inputLabel}>{t("chooseCategory")}</Text>
+              <View style={styles.categoryRow}>
+                {categories.map((category) => {
+                  const active = category.id === batch.id;
+                  return (
+                    <Pressable
+                      key={category.id}
+                      style={[styles.categoryPill, active && styles.categoryPillActive]}
+                      onPress={() => chooseCategory(category)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text style={[styles.categoryName, active && styles.categoryTextActive]} numberOfLines={1}>
+                        {batchQualityText(category, t)}
+                      </Text>
+                      <Text style={[styles.categoryMeta, active && styles.categoryTextActive]}>
+                        {Number(category.starting_price_per_kg).toFixed(2)} €/kg · {Number(category.remaining_quantity_kg)} kg
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
 
           <View style={styles.priceRow}>
             <Text style={styles.price}>
@@ -203,14 +244,7 @@ export default function BatchDetailScreen({
             <View style={styles.infoRow}>
               <Text style={styles.label}>{t("quality")}:</Text>
               <Text style={styles.value}>
-                {batch.quality_class === "EXTRA"
-                  ? t("qualityClassExtra")
-                  : batch.quality_class === "CLASS_I"
-                    ? t("qualityClassI")
-                    : batch.quality_class === "CLASS_II"
-                      ? t("qualityClassII")
-                      : qualityLabel(batch.quality_grade)}
-                {batch.size_label ? ` · ${batch.size_label}` : ""}
+                {batchQualityText(batch, t)}
               </Text>
             </View>
           ) : null}
@@ -230,6 +264,38 @@ export default function BatchDetailScreen({
 }
 
 const styles = StyleSheet.create({
+  categoryRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  categoryPill: {
+    flexGrow: 1,
+    flexBasis: "45%",
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.surface,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 2,
+  },
+  categoryPillActive: {
+    borderColor: uiTheme.colors.primary,
+    backgroundColor: uiTheme.colors.primarySoft,
+  },
+  categoryName: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  categoryMeta: {
+    fontSize: 12,
+    color: uiTheme.colors.muted,
+  },
+  categoryTextActive: {
+    color: uiTheme.colors.primary,
+  },
   container: {
     flex: 1,
     backgroundColor: uiTheme.colors.background,

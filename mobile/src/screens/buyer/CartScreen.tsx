@@ -18,6 +18,7 @@ import { useCart, type CartItem } from "../../cart/CartContext";
 import { usePricing } from "../../hooks/usePricing";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { sanitizeDecimalInput } from "../../utils/decimalInput";
+import { batchQualityText } from "../../utils/batchLabels";
 import { KEYBOARD_SCROLL_PROPS } from "../../utils/keyboard";
 import {
   checkPurchaseQuantity,
@@ -199,6 +200,13 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
                       {item.variety ? ` · ${item.variety}` : ""}
                     </Text>
                     <Text style={styles.itemMeta}>
+                      {(() => {
+                        const category = batchQualityText(
+                          { quality_class: item.qualityClass, quality_grade: item.qualityGrade, size_label: item.sizeLabel },
+                          t
+                        );
+                        return category ? `${category} · ` : "";
+                      })()}
                       {item.lotNumber ? `${t("lotLabel")} ${item.lotNumber} · ` : ""}
                       {item.pricePerKg.toFixed(2)} €/kg
                     </Text>

@@ -472,6 +472,9 @@ export const api = {
     return request<Batch>(`/batches/${batchId}`);
   },
 
+  getHarvest: async (harvestId: number) =>
+    request<{ id: number; categories: Batch[] }>(`/harvests/${harvestId}`),
+
   /** A sorted harvest with one or more categories; each is sold as its own stock. */
   createHarvest: async (payload: {
     farm_id: number;

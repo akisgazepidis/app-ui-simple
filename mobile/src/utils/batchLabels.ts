@@ -33,7 +33,33 @@ export function batchQualityText(
         : batch.quality_class === "CLASS_II"
           ? t("qualityClassII")
           : qualityLabel(batch.quality_grade);
-  return batch.size_label && batch.quality_class ? `${klass} · ${batch.size_label}` : klass;
+  const size = batch.size_label?.trim();
+  return size ? (klass ? `${klass} · ${size}` : size) : klass;
+}
+
+type CategoryFields = { quality_grade?: string | null; quality_class?: string | null; size_label?: string | null };
+
+const CATEGORY_ORDER = ["EXTRA", "CLASS_I", "CLASS_II", "GRADE_A", "GRADE_B", "GRADE_C"];
+
+/** The category of a lot: its EU class (or A/B/C grade) and size. */
+export function categoryKey(lot: CategoryFields): string {
+  return `${lot.quality_class ?? lot.quality_grade ?? ""}|${(lot.size_label ?? "").trim().toLowerCase()}`;
+}
+
+/** Lots grouped by category, best class first, then by size. */
+export function lotCategories<T extends CategoryFields>(lots: T[]): { key: string; lots: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const lot of lots) {
+    const key = categoryKey(lot);
+    groups.set(key, [...(groups.get(key) ?? []), lot]);
+  }
+  const rank = (key: string) => {
+    const index = CATEGORY_ORDER.indexOf(key.split("|")[0]);
+    return index === -1 ? CATEGORY_ORDER.length : index;
+  };
+  return [...groups.entries()]
+    .map(([key, group]) => ({ key, lots: group }))
+    .sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key));
 }
 
 const PACKAGING_KEYS: Record<PackagingType, TranslationKey> = {

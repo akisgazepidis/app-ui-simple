@@ -384,6 +384,11 @@ class OrderListItem(OrderResponse):
 
     product_name: str
     variety: str | None = None
+    # The category bought: EU class (or the old grade) and size.
+    quality_class: str | None = None
+    quality_grade: QualityGrade | None = None
+    size_label: str | None = None
+    lot_number: int | None = None
     farm_id: int
     farm_name: str
     shipment_status: ShipmentStatus | None = None

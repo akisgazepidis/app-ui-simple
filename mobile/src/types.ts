@@ -154,6 +154,11 @@ export interface Order {
 export interface BuyerOrder extends Order {
   product_name: string;
   variety?: string | null;
+  /** The category bought: EU class (or the old grade) and size. */
+  quality_class?: string | null;
+  quality_grade?: string | null;
+  size_label?: string | null;
+  lot_number?: number | null;
   farm_id: number;
   farm_name: string;
   shipment_status?: ShipmentStatus | null;

@@ -19,7 +19,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchQualityText, qualityLabel } from "../../utils/batchLabels";
+import { batchQualityText, lotCategories } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -42,7 +42,6 @@ import StarRating from "../../components/StarRating";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
 const SHEET_OVERLAP = 28;
-const QUALITY_GRADES = ["GRADE_A", "GRADE_B", "GRADE_C"] as const;
 const PRODUCT_ICON_SIZE = 110;
 
 /** Box colours by available kilos: the same green, stronger the more there is
@@ -172,7 +171,7 @@ export default function FarmerProfileScreen({
     }
     Alert.alert(product.name, t("chooseLot"), [
       ...lots.map((lot) => ({
-        text: `${lot.quality_grade ? `${t("quality")} ${batchQualityText(lot, t)}` : t("batch")} · ${Number(
+        text: `${batchQualityText(lot, t) || t("batch")}${lot.lot_number ? ` · ${t("lotLabel")} ${lot.lot_number}` : ""} · ${Number(
           lot.remaining_quantity_kg
         )} kg · ${Number(lot.starting_price_per_kg).toFixed(2)} €/kg`,
         onPress: () => onSelectBatch(lot.id),
@@ -1271,26 +1270,13 @@ export default function FarmerProfileScreen({
                         ) : null}
                           {showLots && lotsFor(farm.id, product).length > 0 ? (
                             <View style={styles.gradeRow}>
-                              {QUALITY_GRADES.map((grade) => {
-                                const lots = lotsFor(farm.id, product).filter(
-                                  (lot) => lot.quality_grade === grade
-                                );
-                                const label = `${t("quality")} ${qualityLabel(grade)}`;
-                                if (lots.length === 0) {
-                                  return (
-                                    <View key={grade} style={[styles.gradeBox, styles.gradeBoxEmpty]}>
-                                      <Text style={[styles.gradeTitle, styles.gradeMuted]} numberOfLines={1} adjustsFontSizeToFit>
-                                        {label}
-                                      </Text>
-                                      <Text style={styles.gradeMuted}>—</Text>
-                                    </View>
-                                  );
-                                }
+                              {lotCategories(lotsFor(farm.id, product)).map(({ key, lots }) => {
+                                const label = batchQualityText(lots[0], t) || t("batch");
                                 const price = Math.min(...lots.map((lot) => Number(lot.starting_price_per_kg)));
                                 const kg = lots.reduce((sum, lot) => sum + Number(lot.remaining_quantity_kg), 0);
                                 return (
                                   <Pressable
-                                    key={grade}
+                                    key={key}
                                     style={[
                                       styles.gradeBox,
                                       {
@@ -2063,11 +2049,13 @@ const styles = StyleSheet.create({
   },
   gradeRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 5,
     marginTop: 20,
   },
   gradeBox: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: "30%",
     paddingVertical: 5,
     paddingHorizontal: 4,
     borderRadius: 10,
@@ -2076,11 +2064,6 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     gap: 1,
-  },
-  gradeBoxEmpty: {
-    borderColor: uiTheme.colors.outline,
-    backgroundColor: "transparent",
-    justifyContent: "center",
   },
   gradeTitle: {
     fontSize: 11,
@@ -2096,9 +2079,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: uiTheme.colors.text,
-  },
-  gradeMuted: {
-    color: uiTheme.colors.muted,
   },
   productRow: {
     flexDirection: "row",

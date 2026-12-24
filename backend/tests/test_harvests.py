@@ -97,3 +97,22 @@ def test_invalid_class_is_refused(api):
         {"quality_class": "GOLD", "total_quantity_kg": "100", "price_per_kg": "1"},
     ]))
     assert r.status_code == 422
+
+
+def test_orders_and_sales_show_the_category(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    cats = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "75+", "total_quantity_kg": "100", "price_per_kg": "2.00"},
+        {"quality_class": "CLASS_I", "size_label": "65-75", "total_quantity_kg": "200", "price_per_kg": "1.00"},
+    ])).json()["categories"]
+    buyer = api.user("buyer")
+    from tests.conftest import DELIVERY
+    r = api.c.post(f"/batches/{cats[0]['id']}/orders", headers=api.h(buyer),
+                   json={"quantity_kg": "40", "delivery": DELIVERY})
+    assert r.status_code == 201, r.text
+    mine = api.c.get("/buyers/me/orders", headers=api.h(buyer)).json()[0]
+    assert (mine["quality_class"], mine["size_label"], mine["lot_number"]) == ("EXTRA", "75+", cats[0]["lot_number"])
+    sales = api.c.get("/farmers/me/sales", headers=api.h(seller))
+    assert sales.status_code == 200, sales.text
+    assert sales.json()[0]["quality_class"] == "EXTRA"
