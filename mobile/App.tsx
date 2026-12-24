@@ -540,7 +540,8 @@ function AppContent({ playIntro }: { playIntro: () => void }) {
 
           <Stack.Screen
             name="BatchDetail"
-            options={{ title: t("screenBatchDetailTitle") }}
+            // Back to where the buyer came from: the filtered harvests or the farmer's profile.
+            options={({ navigation }) => backToPrevious(navigation, t("screenBatchDetailTitle"))}
           >
             {({ navigation, route }) => {
               const params =
