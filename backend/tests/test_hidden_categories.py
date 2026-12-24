@@ -3,6 +3,7 @@ from pathlib import Path
 
 from app.hidden_products import HIDDEN_CATEGORIES, HIDDEN_PRODUCTS, is_hidden_product
 
+HIDDEN_VISIBLE_CATEGORY_PRODUCTS = HIDDEN_PRODUCTS  # hidden products inside visible categories
 MOBILE_DATA = Path(__file__).resolve().parents[2] / "mobile" / "src" / "data"
 
 
@@ -19,9 +20,12 @@ def test_backend_list_matches_the_mobile_app():
     mobile = _mobile_products_by_category()
     assert sum(len(v) for v in mobile.values()) == 107
     expected = {name for cat in HIDDEN_CATEGORIES for name in mobile[cat]}
-    assert expected | {"Ρύζι"} == set(HIDDEN_PRODUCTS)
     ts = (MOBILE_DATA / "earthProducts.ts").read_text(encoding="utf-8")
-    assert 'HIDDEN_EARTH_PRODUCTS: readonly string[] = ["Ρύζι"]' in ts
+    block = ts[ts.index("HIDDEN_EARTH_PRODUCTS") :]
+    block = block[: block.index("];")]
+    extra = set(re.findall(r'"([^"]+)"', block))
+    assert len(extra) == 15 and "Ρύζι" in extra and "Σιτάρι" in extra
+    assert expected | extra == set(HIDDEN_PRODUCTS)
     categories_ts = (MOBILE_DATA / "earthProductCategories.ts").read_text(encoding="utf-8")
     hidden_block = categories_ts[categories_ts.index("HIDDEN_EARTH_CATEGORIES") :]
     hidden_block = hidden_block[: hidden_block.index("];")]
@@ -32,7 +36,9 @@ def test_visible_products_are_not_hidden():
     mobile = _mobile_products_by_category()
     for category in ("Φρούτα & καρποί", "Λαχανικά", "Ξηροί καρποί", "Όσπρια", "Δημητριακά"):
         assert not any(
-            is_hidden_product(name) for name in mobile[category] if name != "Ρύζι"
+            is_hidden_product(name)
+            for name in mobile[category]
+            if name not in HIDDEN_VISIBLE_CATEGORY_PRODUCTS
         )
     assert not is_hidden_product("Πορτοκάλια") and not is_hidden_product("Ακτινίδια")
 

@@ -138,7 +138,23 @@ export const EARTH_PRODUCTS = EARTH_CATEGORIES.flatMap(
 );
 
 /** Single products hidden inside a visible category (rice: later only as unprocessed paddy). */
-export const HIDDEN_EARTH_PRODUCTS: readonly string[] = ["Ρύζι"];
+export const HIDDEN_EARTH_PRODUCTS: readonly string[] = [
+  "Ρύζι",
+  "Σιτάρι",
+  "Κριθάρι",
+  "Καλαμπόκι",
+  "Βρώμη",
+  "Σίκαλη",
+  "Άγρια χόρτα",
+  "Καυκαλήθρες",
+  "Μυρώνια",
+  "Βατόμουρα",
+  "Μύρτιλα",
+  "Κράνα",
+  "Κουκουνάρια",
+  "Λούπινα",
+  "Περγαμόντο",
+];
 
 /** The products of the visible categories: what pick lists offer. */
 export const VISIBLE_EARTH_PRODUCTS = VISIBLE_EARTH_CATEGORIES.flatMap(

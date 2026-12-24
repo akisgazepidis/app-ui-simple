@@ -11,6 +11,21 @@ HIDDEN_PRODUCTS = frozenset(
     [
         # Hidden inside a visible category: rice (later only as unprocessed paddy)
         "Ρύζι",
+        # Hidden on 24/12 (decision of the owner): products that do not fit phase 1
+        "Σιτάρι",
+        "Κριθάρι",
+        "Καλαμπόκι",
+        "Βρώμη",
+        "Σίκαλη",
+        "Άγρια χόρτα",
+        "Καυκαλήθρες",
+        "Μυρώνια",
+        "Βατόμουρα",
+        "Μύρτιλα",
+        "Κράνα",
+        "Κουκουνάρια",
+        "Λούπινα",
+        "Περγαμόντο",
         # Σπόροι & άλλα
         "Ηλίανθος",
         "Σόγια",
