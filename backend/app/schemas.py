@@ -207,6 +207,29 @@ class BatchCreate(BaseModel):
     harvest_date: date
 
 
+class HarvestCategoryIn(BaseModel):
+    """One category of a sorted harvest: its quality (EU class, or the old A/B/C grade for
+    products without classes), size, real kilos and price per kg."""
+    quality_grade: QualityGrade | None = None
+    quality_class: str | None = Field(default=None, max_length=20)
+    size_label: str | None = Field(default=None, max_length=50)
+    total_quantity_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    price_per_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+
+
+class HarvestCreate(BaseModel):
+    farm_id: int
+    product_id: int | None = None
+    product_name: str = Field(min_length=1, max_length=255)
+    variety: str | None = Field(default=None, max_length=100)
+    packaging_type: PackagingType
+    harvest_date: date
+    # Kept until the minimum order is discussed (checklist task 24/12); a category with
+    # fewer kilos takes its own kilos as its minimum.
+    min_order_kg: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    categories: list[HarvestCategoryIn] = Field(min_length=1, max_length=12)
+
+
 class BatchUpdate(BaseModel):
     variety: str | None = Field(default=None, max_length=100)
     quality_grade: QualityGrade | None = None
@@ -220,6 +243,8 @@ class BatchUpdate(BaseModel):
 class BatchResponse(BaseModel):
     id: int
     farm_id: int
+    # The harvest this category belongs to (none on older batches: a harvest of one category).
+    harvest_id: int | None = None
     product_id: int | None = None
     product_name: str
     variety: str | None
@@ -242,6 +267,18 @@ class BatchResponse(BaseModel):
     farmer_verified: bool = False
     farmer_seller_type: str = "FARMER"
     product_certifications: list[str] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class HarvestResponse(BaseModel):
+    id: int
+    farm_id: int
+    product_id: int | None = None
+    product_name: str
+    variety: str | None = None
+    harvest_date: date
+    categories: list[BatchResponse]
 
     model_config = ConfigDict(from_attributes=True)
 

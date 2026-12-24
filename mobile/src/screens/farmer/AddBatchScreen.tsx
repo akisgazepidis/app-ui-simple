@@ -57,6 +57,24 @@ const CLASS_KEYS: Record<string, TranslationKey> = {
   CLASS_II: "qualityClassII",
 };
 
+type CategoryDraft = {
+  key: number;
+  /** EU class (EXTRA, CLASS_I, CLASS_II) or, for products without classes, the A/B/C grade. */
+  quality: string | null;
+  size: string;
+  kg: string;
+  price: string;
+};
+
+let nextCategoryKey = 1;
+const newCategory = (): CategoryDraft => ({
+  key: nextCategoryKey++,
+  quality: null,
+  size: "",
+  kg: "",
+  price: "",
+});
+
 export default function AddBatchScreen({
   farmId,
   product,
@@ -94,12 +112,18 @@ export default function AddBatchScreen({
   );
   // Products with an EU standard use its classes instead of A/B/C (loaded from the server).
   const [standard, setStandard] = useState<ProductStandard | null>(null);
-  const [qualityClass, setQualityClass] = useState<string | null>(null);
-  const [sizeLabel, setSizeLabel] = useState("");
   const [packagingType, setPackagingType] = useState<PackagingType>(
     toPackagingType(batch?.packaging_type)
   );
   const [submitting, setSubmitting] = useState(false);
+  // New harvest: one row per category of the sorting, each with its own kilos and price.
+  const [categories, setCategories] = useState<CategoryDraft[]>([newCategory()]);
+
+  const updateCategory = (key: number, change: Partial<CategoryDraft>) =>
+    setCategories((rows) => rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
+  const removeCategory = (key: number) =>
+    setCategories((rows) => (rows.length > 1 ? rows.filter((row) => row.key !== key) : rows));
+  const harvestTotalKg = categories.reduce((sum, row) => sum + (Number(row.kg) || 0), 0);
 
   const productName = batch?.product_name ?? product?.name ?? "";
 
@@ -127,7 +151,68 @@ export default function AddBatchScreen({
     { label: t("packagingSack"), value: "SACK" },
   ];
 
-  const handleSubmit = async () => {
+  const handleCreate = async () => {
+    if (!product) {
+      Alert.alert(t("error"), t("harvestSaveFailed"));
+      return;
+    }
+    const date = parseDisplayDate(harvestDate);
+    if (!date) {
+      Alert.alert(t("error"), t("invalidDateFormat"));
+      return;
+    }
+    const minimumQuantity = Number(minOrderKg.trim());
+    if (!minimumQuantity || minimumQuantity <= 0) {
+      Alert.alert(t("error"), t("invalidMinOrder"));
+      return;
+    }
+    const classBased = !!standard && standard.classes.length > 0;
+    for (const [index, row] of categories.entries()) {
+      const prefix = `${t("categoryTitle")} ${index + 1}: `;
+      if (!row.quality) {
+        Alert.alert(t("error"), prefix + t("qualityRequired"));
+        return;
+      }
+      if (!(Number(row.kg) > 0)) {
+        Alert.alert(t("error"), prefix + t("invalidQuantity"));
+        return;
+      }
+      if (!(Number(row.price) > 0)) {
+        Alert.alert(t("error"), prefix + t("invalidStartingPrice"));
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      await api.createHarvest({
+        farm_id: farmId,
+        product_id: product.id,
+        product_name: product.name,
+        variety: product.variety ?? null,
+        packaging_type: packagingType,
+        harvest_date: date,
+        min_order_kg: minimumQuantity,
+        categories: categories.map((row) => ({
+          ...(classBased
+            ? { quality_class: row.quality! }
+            : { quality_grade: row.quality as QualityGrade }),
+          size_label: standard?.size_kind ? row.size.trim() || null : null,
+          total_quantity_kg: Number(row.kg),
+          price_per_kg: Number(row.price),
+        })),
+      });
+      Alert.alert(t("success"), t("harvestSaved"), [
+        { text: t("ok"), onPress: () => onSuccess?.(farmId) },
+      ]);
+    } catch (err: any) {
+      Alert.alert(t("error"), err?.message || t("harvestSaveFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUpdate = async () => {
     const quantity = Number(totalQuantityKg.trim());
     const minimumQuantity = Number(
       minOrderKg.trim() || totalQuantityKg.trim()
@@ -140,7 +225,7 @@ export default function AddBatchScreen({
       return;
     }
 
-    if (isEditMode && quantity < soldQuantityKg) {
+    if (quantity < soldQuantityKg) {
       Alert.alert(
         t("error"),
         `${t("quantityBelowSold")} ${soldQuantityKg} kg.`
@@ -167,9 +252,9 @@ export default function AddBatchScreen({
       return;
     }
 
+    if (!batch) return;
     const classBased = !!standard && standard.classes.length > 0;
-    const useClass = classBased && !batch;
-    if (useClass ? !qualityClass : !qualityGrade && !classBased) {
+    if (!qualityGrade && !classBased) {
       Alert.alert(t("error"), t("qualityRequired"));
       return;
     }
@@ -177,46 +262,18 @@ export default function AddBatchScreen({
     setSubmitting(true);
 
     try {
-      if (batch) {
-        await api.updateBatch(batch.id, {
-          ...(classBased ? {} : { quality_grade: qualityGrade! }),
-          packaging_type: packagingType,
-          total_quantity_kg: quantity,
-          min_order_kg: minimumQuantity,
-          starting_price_per_kg: price,
-          harvest_date: date,
-        });
-      } else {
-        if (!product) {
-          throw new Error(t("harvestSaveFailed"));
-        }
+      await api.updateBatch(batch.id, {
+        ...(classBased ? {} : { quality_grade: qualityGrade! }),
+        packaging_type: packagingType,
+        total_quantity_kg: quantity,
+        min_order_kg: minimumQuantity,
+        starting_price_per_kg: price,
+        harvest_date: date,
+      });
 
-        await api.createBatch({
-          farm_id: farmId,
-          product_id: product.id,
-          product_name: product.name,
-          variety: product.variety ?? null,
-          ...(classBased
-            ? { quality_class: qualityClass!, size_label: sizeLabel.trim() || null }
-            : { quality_grade: qualityGrade!, ...(standard ? { size_label: sizeLabel.trim() || null } : {}) }),
-          packaging_type: packagingType,
-          total_quantity_kg: quantity,
-          min_order_kg: minimumQuantity,
-          starting_price_per_kg: price,
-          harvest_date: date,
-        });
-      }
-
-      Alert.alert(
-        t("success"),
-        t(isEditMode ? "harvestUpdated" : "harvestSaved"),
-        [
-          {
-            text: t("ok"),
-            onPress: () => onSuccess?.(farmId),
-          },
-        ]
-      );
+      Alert.alert(t("success"), t("harvestUpdated"), [
+        { text: t("ok"), onPress: () => onSuccess?.(farmId) },
+      ]);
     } catch (err: any) {
       Alert.alert(t("error"), err?.message || t("harvestSaveFailed"));
     } finally {
@@ -247,6 +304,8 @@ export default function AddBatchScreen({
           {t(isEditMode ? "editHarvestTitle" : "newHarvestTitle")}
         </Text>
 
+        {isEditMode ? (
+          <>
         <Text style={styles.label}>{t("quantityKg")}</Text>
         <TextInput
           style={styles.input}
@@ -255,12 +314,11 @@ export default function AddBatchScreen({
           onChangeText={(text) => setTotalQuantityKg(sanitizeDecimalInput(text))}
           keyboardType="decimal-pad"
         />
-        {isEditMode && soldQuantityKg > 0 ? (
+        {soldQuantityKg > 0 ? (
           <Text style={styles.hint}>
             {t("alreadySold")}: {soldQuantityKg} kg
           </Text>
         ) : null}
-
         <Text style={styles.label}>{t("harvestDateLabel")}</Text>
         <DateField
           style={styles.input}
@@ -268,11 +326,7 @@ export default function AddBatchScreen({
             const iso = parseDisplayDate(harvestDate);
             return iso ? new Date(`${iso}T00:00:00`) : null;
           })()}
-          onChange={(date) =>
-            setHarvestDate(
-              formatLocalDate(date)
-            )
-          }
+          onChange={(date) => setHarvestDate(formatLocalDate(date))}
           placeholder="8-12-2026"
           minimumDate={new Date(2000, 0, 1)}
         />
@@ -285,7 +339,6 @@ export default function AddBatchScreen({
           onChangeText={(text) => setStartingPricePerKg(sanitizeDecimalInput(text))}
           keyboardType="decimal-pad"
         />
-
         <Text style={styles.label}>{t("minOrderKg")}</Text>
         <TextInput
           style={styles.input}
@@ -295,77 +348,149 @@ export default function AddBatchScreen({
           keyboardType="decimal-pad"
         />
 
-        {standard && standard.classes.length > 0 && !batch ? (
+        {!standard || standard.classes.length === 0 ? (
           <>
-            <Text style={styles.label}>{t("qualityClassLabel")}</Text>
+            <Text style={styles.label}>{t("qualityRequiredLabel")}</Text>
             <View style={styles.pillsRow}>
-              {standard.classes.map((cls) => {
-                const active = qualityClass === cls;
+              {QUALITY_GRADES.map((grade) => {
+                const active = qualityGrade === grade;
                 return (
                   <Pressable
-                    key={cls}
+                    key={grade}
                     style={[styles.pill, styles.gradePill, active && styles.pillActive]}
-                    onPress={() => setQualityClass(cls)}
+                    onPress={() => setQualityGrade(grade)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                      {t(CLASS_KEYS[cls] ?? "qualityClassLabel")}
+                      {qualityLabel(grade)}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-            {standard.size_kind ? (
-              <>
-                <Text style={styles.label}>{t("sizeLabel")}</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder={standard.size_note ?? ""}
-                  placeholderTextColor="#9ca3af"
-                  value={sizeLabel}
-                  onChangeText={setSizeLabel}
-                />
-              </>
-            ) : null}
           </>
         ) : null}
-        {!standard || standard.classes.length === 0 ? (
+          </>
+        ) : (
           <>
-        <Text style={styles.label}>{t("qualityRequiredLabel")}</Text>
-        <View style={styles.pillsRow}>
-          {QUALITY_GRADES.map((grade) => {
-            const active = qualityGrade === grade;
+        <Text style={styles.label}>{t("harvestDateLabel")}</Text>
+        <DateField
+          style={styles.input}
+          value={(() => {
+            const iso = parseDisplayDate(harvestDate);
+            return iso ? new Date(`${iso}T00:00:00`) : null;
+          })()}
+          onChange={(date) => setHarvestDate(formatLocalDate(date))}
+          placeholder="8-12-2026"
+          minimumDate={new Date(2000, 0, 1)}
+        />
+        <Text style={styles.label}>{t("minOrderKg")}</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="20"
+          value={minOrderKg}
+          onChangeText={(text) => setMinOrderKg(sanitizeDecimalInput(text))}
+          keyboardType="decimal-pad"
+        />
+        <Text style={styles.hint}>{t("minOrderCategoryHint")}</Text>
 
-            return (
-              <Pressable
-                key={grade}
-                style={[styles.pill, styles.gradePill, active && styles.pillActive]}
-                onPress={() => setQualityGrade(grade)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                  {qualityLabel(grade)}
+        <Text style={styles.sectionTitle}>{t("categoriesTitle")}</Text>
+        <Text style={styles.hint}>{t("categoriesHint")}</Text>
+
+        {categories.map((row, index) => {
+          const classBased = !!standard && standard.classes.length > 0;
+          const options: string[] = classBased ? standard!.classes : QUALITY_GRADES;
+          return (
+            <View key={row.key} style={styles.categoryCard}>
+              <View style={styles.categoryHeader}>
+                <Text style={styles.categoryTitle}>
+                  {t("categoryTitle")} {index + 1}
                 </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-            {standard && standard.size_kind && !batch ? (
-              <>
-                <Text style={styles.label}>{t("sizeLabel")}</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder={standard.size_note ?? ""}
-                  placeholderTextColor="#9ca3af"
-                  value={sizeLabel}
-                  onChangeText={setSizeLabel}
-                />
-              </>
-            ) : null}
+                {categories.length > 1 ? (
+                  <Pressable
+                    onPress={() => removeCategory(row.key)}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                  >
+                    <Text style={styles.removeText}>{t("removeCategory")}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              <Text style={styles.label}>
+                {t(classBased ? "qualityClassLabel" : "qualityRequiredLabel")}
+              </Text>
+              <View style={styles.pillsRow}>
+                {options.map((option) => {
+                  const active = row.quality === option;
+                  return (
+                    <Pressable
+                      key={option}
+                      style={[styles.pill, styles.gradePill, active && styles.pillActive]}
+                      onPress={() => updateCategory(row.key, { quality: option })}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                        {classBased ? t(CLASS_KEYS[option] ?? "qualityClassLabel") : qualityLabel(option)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {standard?.size_kind ? (
+                <>
+                  <Text style={styles.label}>{t("sizeLabel")}</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder={standard.size_note ?? ""}
+                    placeholderTextColor="#9ca3af"
+                    value={row.size}
+                    onChangeText={(text) => updateCategory(row.key, { size: text })}
+                  />
+                </>
+              ) : null}
+
+              <View style={styles.categoryRow}>
+                <View style={styles.categoryField}>
+                  <Text style={styles.label}>{t("quantityKg")}</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder={t("exampleQuantity")}
+                    value={row.kg}
+                    onChangeText={(text) => updateCategory(row.key, { kg: sanitizeDecimalInput(text) })}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+                <View style={styles.categoryField}>
+                  <Text style={styles.label}>{t("pricePerKg")}</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="2.40"
+                    value={row.price}
+                    onChangeText={(text) => updateCategory(row.key, { price: sanitizeDecimalInput(text) })}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+              </View>
+            </View>
+          );
+        })}
+
+        <Pressable
+          style={styles.addCategoryBtn}
+          onPress={() => setCategories((rows) => [...rows, newCategory()])}
+          accessibilityRole="button"
+        >
+          <Text style={styles.addCategoryText}>+ {t("addCategory")}</Text>
+        </Pressable>
+        <Text style={styles.hint}>
+          {t("harvestTotal")}: {harvestTotalKg} kg
+        </Text>
           </>
-        ) : null}
+        )}
 
         <Text style={styles.label}>{t("packaging")}</Text>
         <View style={styles.pillsRow}>
@@ -397,7 +522,7 @@ export default function AddBatchScreen({
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Pressable
           style={[styles.submitBtn, submitting && styles.btnDisabled]}
-          onPress={handleSubmit}
+          onPress={isEditMode ? handleUpdate : handleCreate}
           disabled={submitting}
         >
           <Text style={styles.submitText}>
@@ -454,6 +579,56 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: uiTheme.colors.text,
     backgroundColor: uiTheme.colors.surface,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+    marginTop: 8,
+  },
+  categoryCard: {
+    borderWidth: 1,
+    borderColor: uiTheme.colors.outline,
+    borderRadius: uiTheme.radius.control,
+    backgroundColor: uiTheme.colors.surface,
+    padding: 12,
+    gap: 8,
+  },
+  categoryHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  categoryTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
+  },
+  removeText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#b91c1c",
+  },
+  categoryRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  categoryField: {
+    flex: 1,
+    gap: 6,
+  },
+  addCategoryBtn: {
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: uiTheme.colors.primary,
+    borderRadius: uiTheme.radius.control,
+    paddingVertical: 11,
+    alignItems: "center",
+  },
+  addCategoryText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: uiTheme.colors.primary,
   },
   pillsRow: {
     flexDirection: "row",

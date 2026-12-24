@@ -1,0 +1,99 @@
+"""A sorted harvest listed with several categories, each with its own kilos and price."""
+from datetime import date
+
+
+def _farm(api, seller):
+    r = api.c.post("/farms", headers=api.h(seller), json={"name": "F", "region": "Αιτωλοακαρνανία"})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _harvest(farm_id, categories, product="Μήλα", min_kg="30"):
+    return {
+        "farm_id": farm_id,
+        "product_name": product,
+        "packaging_type": "CRATE",
+        "harvest_date": date.today().isoformat(),
+        "min_order_kg": min_kg,
+        "categories": categories,
+    }
+
+
+def test_harvest_with_three_categories(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "70-80 mm", "total_quantity_kg": "300", "price_per_kg": "1.20"},
+        {"quality_class": "CLASS_I", "size_label": "70-80 mm", "total_quantity_kg": "500", "price_per_kg": "0.90"},
+        {"quality_class": "CLASS_II", "total_quantity_kg": "20", "price_per_kg": "0.50"},
+    ]))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    cats = body["categories"]
+    assert [c["quality_class"] for c in cats] == ["EXTRA", "CLASS_I", "CLASS_II"]
+    assert [c["remaining_quantity_kg"] for c in cats] == ["300.00", "500.00", "20.00"]
+    assert [c["starting_price_per_kg"] for c in cats] == ["1.20", "0.90", "0.50"]
+    # one lot number for the whole harvest
+    assert len({c["lot_number"] for c in cats}) == 1
+    assert all(c["harvest_id"] == body["id"] for c in cats)
+    # a category below the minimum is bought whole
+    assert cats[2]["min_order_kg"] == "20.00"
+
+    again = api.c.get(f"/harvests/{body['id']}").json()
+    assert len(again["categories"]) == 3
+
+
+def test_each_category_is_sold_from_its_own_stock(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    cats = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "total_quantity_kg": "100", "price_per_kg": "2.00"},
+        {"quality_class": "CLASS_I", "total_quantity_kg": "200", "price_per_kg": "1.00"},
+    ])).json()["categories"]
+    buyer = api.user("buyer")
+    from tests.conftest import DELIVERY
+    r = api.c.post(f"/batches/{cats[1]['id']}/orders", headers=api.h(buyer),
+                   json={"quantity_kg": "50", "delivery": DELIVERY})
+    assert r.status_code == 201, r.text
+    assert r.json()["unit_price_per_kg"] == "1.00"
+    assert api.c.get(f"/batches/{cats[0]['id']}").json()["remaining_quantity_kg"] == "100.00"
+    assert api.c.get(f"/batches/{cats[1]['id']}").json()["remaining_quantity_kg"] == "150.00"
+
+
+def test_same_category_twice_is_refused(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "CLASS_I", "size_label": "70-80", "total_quantity_kg": "100", "price_per_kg": "1"},
+        {"quality_class": "CLASS_I", "size_label": "70-80", "total_quantity_kg": "50", "price_per_kg": "1"},
+    ]))
+    assert r.status_code == 422
+
+
+def test_product_without_classes_uses_grades(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_grade": "GRADE_A", "total_quantity_kg": "100", "price_per_kg": "3"},
+        {"quality_grade": "GRADE_B", "total_quantity_kg": "100", "price_per_kg": "2"},
+    ], product="Πατάτες"))
+    assert r.status_code == 201, r.text
+    assert [c["quality_grade"] for c in r.json()["categories"]] == ["GRADE_A", "GRADE_B"]
+
+
+def test_harvest_needs_the_sorter(api):
+    user = api.user("farmer")
+    farm_id = _farm(api, user)
+    r = api.c.post("/harvests", headers=api.h(user), json=_harvest(farm_id, [
+        {"quality_class": "CLASS_I", "total_quantity_kg": "100", "price_per_kg": "1"},
+    ]))
+    assert r.status_code == 409
+
+
+def test_invalid_class_is_refused(api):
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    r = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "GOLD", "total_quantity_kg": "100", "price_per_kg": "1"},
+    ]))
+    assert r.status_code == 422

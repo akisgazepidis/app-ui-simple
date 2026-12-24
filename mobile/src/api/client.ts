@@ -472,22 +472,26 @@ export const api = {
     return request<Batch>(`/batches/${batchId}`);
   },
 
-  createBatch: async (payload: {
+  /** A sorted harvest with one or more categories; each is sold as its own stock. */
+  createHarvest: async (payload: {
     farm_id: number;
     product_id?: number | null;
     product_name: string;
     variety?: string | null;
-    quality_grade?: "GRADE_A" | "GRADE_B" | "GRADE_C";
-    /** For products with an EU standard: EXTRA, CLASS_I or CLASS_II. */
-    quality_class?: string;
-    size_label?: string | null;
     packaging_type: "CARTON" | "CRATE" | "SACK";
-    total_quantity_kg: number;
-    min_order_kg: number;
-    starting_price_per_kg: number;
     harvest_date: string;
+    min_order_kg: number;
+    categories: {
+      /** For products with an EU standard: EXTRA, CLASS_I or CLASS_II. */
+      quality_class?: string;
+      /** For products without classes. */
+      quality_grade?: "GRADE_A" | "GRADE_B" | "GRADE_C";
+      size_label?: string | null;
+      total_quantity_kg: number;
+      price_per_kg: number;
+    }[];
   }) => {
-    return request<Batch>("/batches", {
+    return request<{ id: number; categories: Batch[] }>("/harvests", {
       method: "POST",
       body: JSON.stringify(payload),
     });

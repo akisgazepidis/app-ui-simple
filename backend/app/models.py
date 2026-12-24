@@ -244,11 +244,31 @@ class Product(Base):
     batches: Mapped[list["HarvestBatch"]] = relationship(back_populates="product")
 
 
+class Harvest(Base):
+    """One harvest, listed after the seller's own sorting. Each category of it (size and
+    class, with its kilos and price) is a HarvestBatch, so stock and orders stay per category."""
+    __tablename__ = "harvests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    farm_id: Mapped[int] = mapped_column(ForeignKey("farms.id"), nullable=False)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    variety: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    harvest_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    categories: Mapped[list["HarvestBatch"]] = relationship(
+        back_populates="harvest", order_by="HarvestBatch.id"
+    )
+
+
 class HarvestBatch(Base):
     __tablename__ = "harvest_batches"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     farm_id: Mapped[int] = mapped_column(ForeignKey("farms.id"), nullable=False)
+    # The harvest this category belongs to; older batches have none (a harvest of one category).
+    harvest_id: Mapped[int | None] = mapped_column(ForeignKey("harvests.id"), nullable=True, index=True)
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
     variety: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -271,6 +291,7 @@ class HarvestBatch(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     farm: Mapped["Farm"] = relationship(back_populates="batches")
+    harvest: Mapped["Harvest | None"] = relationship(back_populates="categories")
     product: Mapped["Product | None"] = relationship(back_populates="batches")
     bids: Mapped[list["Bid"]] = relationship(back_populates="batch")
     orders: Mapped[list["Order"]] = relationship(back_populates="batch")

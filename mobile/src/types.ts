@@ -107,6 +107,8 @@ export interface Batch {
   harvest_date?: string | null;
   total_quantity_kg: number;
   remaining_quantity_kg: number;
+  /** The harvest this category belongs to (none on older harvests of one category). */
+  harvest_id?: number | null;
   min_order_kg: number;
   starting_price_per_kg: number;
   status: string;

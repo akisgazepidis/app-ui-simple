@@ -33,6 +33,7 @@ from app.models import (
     Bid,
     DeliveryArea,
     Farm,
+    Harvest,
     HarvestBatch,
     Product,
     UserRole,
@@ -54,6 +55,8 @@ from app.schemas import (
     UserRegister,
     UserResponse,
     BatchCreate,
+    HarvestCreate,
+    HarvestResponse,
     BatchResponse,
     BatchUpdate,
     FarmCreate,
@@ -643,30 +646,37 @@ def create_farm(
     return farm
 
 
-@app.post("/batches", response_model=BatchResponse, status_code=status.HTTP_201_CREATED)
-def create_batch(
-    payload: BatchCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    if not current_user.farmer_enabled:
+def _farm_for_new_harvest(db: Session, user: User, farm_id: int, product_name: str) -> Farm:
+    """Checks shared by every new harvest; returns the farm, locked so two harvests
+    added at once can't get the same lot number."""
+    if not user.farmer_enabled:
         raise HTTPException(status_code=403, detail="Only farmers can create batches")
-    if not current_user.has_sorter:
+    if not user.has_sorter:
         # Phase 1: harvests are listed after the seller's own sorting, with real kilos.
         raise HTTPException(
             status_code=409,
             detail="Για να βάλεις σοδειά πρέπει να δηλώσεις ότι έχεις δικό σου διαλογέα "
                    "(Ρυθμίσεις → Προσωπικά στοιχεία).",
         )
-    # Locked so two harvests added at once can't get the same lot number.
-    farm = db.execute(select(Farm).where(Farm.id == payload.farm_id).with_for_update()).scalar_one_or_none()
-    if not farm or farm.owner_id != current_user.id:
+    farm = db.execute(select(Farm).where(Farm.id == farm_id).with_for_update()).scalar_one_or_none()
+    if not farm or farm.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Farm not found or not owned by user")
-    if payload.min_order_kg > payload.total_quantity_kg:
-        raise HTTPException(status_code=400, detail="min_order_kg cannot exceed total_quantity_kg")
-    _refuse_hidden_product(payload.product_name)
+    _refuse_hidden_product(product_name)
     if farm.latitude is not None and farm.hub_id is None:
         raise HTTPException(status_code=400, detail="Farm is outside the collection centre radius")
+    return farm
+
+
+@app.post("/batches", response_model=BatchResponse, status_code=status.HTTP_201_CREATED)
+def create_batch(
+    payload: BatchCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """A harvest of one category (older app versions)."""
+    _farm_for_new_harvest(db, current_user, payload.farm_id, payload.product_name)
+    if payload.min_order_kg > payload.total_quantity_kg:
+        raise HTTPException(status_code=400, detail="min_order_kg cannot exceed total_quantity_kg")
 
     quality = _resolve_quality(payload)
     batch = HarvestBatch(
@@ -680,6 +690,78 @@ def create_batch(
     db.commit()
     db.refresh(batch)
     return batch
+
+
+@app.post("/harvests", response_model=HarvestResponse, status_code=status.HTTP_201_CREATED)
+def create_harvest(
+    payload: HarvestCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """A sorted harvest with its categories: each has its own size, class, kilos and price,
+    and is sold as its own stock. All categories share the harvest's lot number."""
+    product_name = payload.product_name.strip()
+    _farm_for_new_harvest(db, current_user, payload.farm_id, product_name)
+
+    harvest = Harvest(
+        farm_id=payload.farm_id,
+        product_id=payload.product_id,
+        product_name=product_name,
+        variety=payload.variety,
+        harvest_date=payload.harvest_date,
+    )
+    db.add(harvest)
+
+    seen: set[tuple] = set()
+    first: HarvestBatch | None = None
+    for category in payload.categories:
+        as_batch = BatchCreate(
+            farm_id=payload.farm_id,
+            product_id=payload.product_id,
+            product_name=product_name,
+            variety=payload.variety,
+            quality_grade=category.quality_grade,
+            quality_class=category.quality_class,
+            size_label=category.size_label,
+            packaging_type=payload.packaging_type,
+            total_quantity_kg=category.total_quantity_kg,
+            # A category smaller than the minimum is bought whole.
+            min_order_kg=min(payload.min_order_kg, category.total_quantity_kg),
+            starting_price_per_kg=category.price_per_kg,
+            harvest_date=payload.harvest_date,
+        )
+        quality = _resolve_quality(as_batch)
+        grade = quality.get("quality_grade") or category.quality_grade
+        key = (quality["quality_class"], grade, (quality["size_label"] or "").lower())
+        if key in seen:
+            raise HTTPException(status_code=422, detail="Η ίδια κατηγορία (κλάση και μέγεθος) δόθηκε δύο φορές.")
+        seen.add(key)
+
+        batch = HarvestBatch(
+            **{**as_batch.model_dump(), **quality},
+            remaining_quantity_kg=category.total_quantity_kg,
+            status=BatchStatus.OPEN,
+        )
+        batch.harvest = harvest
+        if first is None:
+            assign_lot(db, batch)
+            first = batch
+        else:
+            batch.season_key, batch.season_label = first.season_key, first.season_label
+            batch.lot_number = first.lot_number
+        db.add(batch)
+
+    db.commit()
+    db.refresh(harvest)
+    return harvest
+
+
+@app.get("/harvests/{harvest_id}", response_model=HarvestResponse)
+def get_harvest(harvest_id: int, db: Session = Depends(get_db)):
+    harvest = db.get(Harvest, harvest_id)
+    if not harvest:
+        raise HTTPException(status_code=404, detail="Harvest not found")
+    return harvest
 
 
 @app.get("/batches/{batch_id}", response_model=BatchResponse)
