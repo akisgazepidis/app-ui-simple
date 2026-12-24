@@ -8,7 +8,6 @@ import { uiTheme } from "../../theme/uiTheme";
 import type { Batch } from "../../types";
 import {
   batchClassText,
-  harvestAge,
   harvestGroups,
   harvestLabel,
   qualityGroups,
@@ -80,9 +79,7 @@ export default function ChooseHarvestScreen({
 
   const harvestText = (key: string) => {
     const h = harvests.find((item) => item.key === key);
-    if (!h) return "";
-    const age = harvestAge(h.harvestDate, t);
-    return `${harvestLabel({ harvest_date: h.harvestDate }, t)}${age ? ` · ${age}` : ""}`;
+    return h ? harvestLabel({ harvest_date: h.harvestDate }, t) : "";
   };
   const qualityText = (key: string) => {
     const group = qualities.find((item) => item.key === key);
