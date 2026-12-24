@@ -9,8 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { formatDate } from "../../utils/date";
-import { batchClassText, batchSizeText, packagingLabel } from "../../utils/batchLabels";
+import { batchQualityText, harvestGroups, harvestLabel, packagingLabel } from "../../utils/batchLabels";
 import { Text } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -282,12 +281,23 @@ export default function FarmerCropScreen({
 
           {group ? (
             <View style={styles.group}>
+              {(() => {
+                const harvests = harvestGroups(group.batches);
+                return (
+                  <>
               <Text style={styles.groupMeta}>
+                {harvests.length} {t(harvests.length === 1 ? "harvestOne" : "harvestMany")} •{" "}
                 {group.batches.length}{" "}
-                {t(group.batches.length === 1 ? "oneLot" : "lotsCount")} •{" "}
+                {t(group.batches.length === 1 ? "categoryOne" : "categoryMany")} •{" "}
                 {group.availableKg} kg {t("availableShort")}
               </Text>
-              {group.batches.map((batch) => {
+              {harvests.map((harvest) => (
+                <View key={harvest.key}>
+                  <Text style={styles.harvestTitle}>
+                    {harvestLabel({ harvest_date: harvest.harvestDate }, t)}
+                    {harvest.lots[0].variety ? ` · ${harvest.lots[0].variety}` : ""}
+                  </Text>
+              {harvest.lots.map((batch) => {
                 const statusKey = BATCH_STATUS_KEYS[batch.status];
                 const isDeleting = deletingBatchId === batch.id;
 
@@ -303,9 +313,7 @@ export default function FarmerCropScreen({
                       <View style={styles.cardMainCol}>
                         <View style={styles.rowBetween}>
                           <Text style={styles.productName}>
-                            {batch.lot_number
-                              ? `${t("lotLabel")} ${batch.lot_number}`
-                              : batch.product_name}
+                            {batchQualityText(batch, t) || batch.product_name}
                           </Text>
                           <Text style={styles.statusBadge}>
                             {statusKey ? t(statusKey) : batch.status}
@@ -364,28 +372,14 @@ export default function FarmerCropScreen({
                     <View style={styles.infoTable}>
                       {[
                         [
-                          batch.variety ? `${t("variety")}: ${batch.variety}` : "",
-                          batch.season_label
-                            ? `${t("seasonLabel")} ${batch.season_label}`
-                            : "",
-                        ],
-                        [
                           `${t("available")}: ${Number(batch.remaining_quantity_kg)} / ${Number(batch.total_quantity_kg)} kg`,
                           `${Number(batch.starting_price_per_kg).toFixed(2)} €/kg`,
-                        ],
-                        [
-                          batch.harvest_date
-                            ? `${t("harvestDatePrefix")} ${formatDate(batch.harvest_date)}`
-                            : "",
-                          batchClassText(batch, t)
-                            ? `${t("quality")}: ${batchClassText(batch, t)}`
-                            : "",
                         ],
                         [
                           batch.packaging_type
                             ? `${t("packaging")}: ${packagingLabel(batch.packaging_type, t)}`
                             : "",
-                          batchSizeText(batch, t),
+                          "",
                         ],
                       ]
                         .filter(([left, right]) => left || right)
@@ -403,6 +397,11 @@ export default function FarmerCropScreen({
                   </View>
                 );
               })}
+                </View>
+              ))}
+                  </>
+                );
+              })()}
             </View>
           ) : null}
         </View>
@@ -518,6 +517,13 @@ const styles = StyleSheet.create({
   },
   group: {
     gap: 10,
+  },
+  harvestTitle: {
+    marginTop: 14,
+    marginBottom: 8,
+    fontSize: 15,
+    fontWeight: "700",
+    color: uiTheme.colors.text,
   },
   groupMeta: {
     marginTop: 1,

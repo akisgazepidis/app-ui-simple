@@ -201,13 +201,6 @@ export default function BatchDetailScreen({
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>{t("batchDetailsSection")}</Text>
 
-          {batch.lot_number ? (
-            <View style={styles.infoRow}>
-              <Text style={styles.label}>{t("lotLabel")}:</Text>
-              <Text style={styles.value}>{batch.lot_number}</Text>
-            </View>
-          ) : null}
-
           {batch.season_label ? (
             <View style={styles.infoRow}>
               <Text style={styles.label}>{t("seasonLabel")}:</Text>

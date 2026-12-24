@@ -6,7 +6,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDate } from "../utils/date";
-import { batchQualityText } from "../utils/batchLabels";
+import { batchQualityText, harvestLabel } from "../utils/batchLabels";
 import CourierPoint from "./CourierPoint";
 import { ProductIcon } from "./ProductIcon";
 import StarRating from "./StarRating";
@@ -114,7 +114,7 @@ export default function OrderCard({
           {batchQualityText(order, t) ? (
             <Text style={styles.variety}>
               {batchQualityText(order, t)}
-              {order.lot_number ? ` · ${t("lotLabel")} ${order.lot_number}` : ""}
+              {order.harvest_date ? ` · ${harvestLabel(order, t)}` : ""}
             </Text>
           ) : null}
           <Text style={styles.counterparty}>{counterparty}</Text>

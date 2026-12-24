@@ -158,6 +158,7 @@ export interface BuyerOrder extends Order {
   quality_grade?: string | null;
   size_label?: string | null;
   lot_number?: number | null;
+  harvest_date?: string | null;
   /** Kilos weighed at pickup; ordered_quantity_kg is set when the weighing lowered the order. */
   pickup_weight_kg?: number | string | null;
   ordered_quantity_kg?: number | string | null;

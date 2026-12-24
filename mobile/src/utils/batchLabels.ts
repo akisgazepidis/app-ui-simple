@@ -1,4 +1,5 @@
 import type { TranslationKey } from "../i18n/LanguageContext";
+import { formatDate } from "./date";
 
 export type QualityGrade = "GRADE_A" | "GRADE_B" | "GRADE_C";
 // Before packing the harvest comes in crates or sacks (decision 24/12); old cartons became crates.
@@ -6,14 +7,13 @@ export type PackagingType = "CRATE" | "SACK";
 
 export const QUALITY_GRADES: QualityGrade[] = ["GRADE_A", "GRADE_B", "GRADE_C"];
 
-/** "Παρτίδα 3 · Σεζόν 2026-27", or "" when the harvest has no number yet. */
-export function lotLabel(
-  batch: { lot_number?: number | null; season_label?: string | null },
+/** A harvest is named by its harvest date (decision 24/12): "Συγκομιδή 24/12/2026".
+ * One product and variety has one harvest per date, so the date identifies it. */
+export function harvestLabel(
+  batch: { harvest_date?: string | null },
   t: (key: TranslationKey) => string
 ): string {
-  if (!batch.lot_number) return "";
-  const lot = `${t("lotLabel")} ${batch.lot_number}`;
-  return batch.season_label ? `${lot} · ${t("seasonLabel")} ${batch.season_label}` : lot;
+  return batch.harvest_date ? `${t("harvestOf")} ${formatDate(batch.harvest_date)}` : "";
 }
 
 /** "GRADE_B" -> "B". */
@@ -94,6 +94,24 @@ export function lotCategories<T extends CategoryFields>(lots: T[]): { key: strin
   return [...groups.entries()]
     .map(([key, group]) => ({ key, lots: group }))
     .sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key));
+}
+
+/** Categories grouped by their harvest, newest harvest first; best category first inside each. */
+export function harvestGroups<
+  T extends CategoryFields & { id: number; harvest_id?: number | null; harvest_date?: string | null }
+>(lots: T[]): { key: string; harvestDate: string | null; lots: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const lot of lots) {
+    const key = lot.harvest_id != null ? `h${lot.harvest_id}` : `b${lot.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), lot]);
+  }
+  return [...groups.entries()]
+    .map(([key, group]) => ({
+      key,
+      harvestDate: group[0].harvest_date ?? null,
+      lots: lotCategories(group).flatMap((category) => category.lots),
+    }))
+    .sort((a, b) => (b.harvestDate ?? "").localeCompare(a.harvestDate ?? "") || b.key.localeCompare(a.key));
 }
 
 const PACKAGING_KEYS: Record<PackagingType, TranslationKey> = {

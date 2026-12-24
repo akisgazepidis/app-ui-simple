@@ -17,6 +17,7 @@ export interface CartItem {
   productName: string;
   variety?: string | null;
   lotNumber?: number | null;
+  harvestDate?: string | null;
   /** The category bought: EU class (or grade) and size. */
   qualityClass?: string | null;
   qualityGrade?: string | null;
@@ -53,6 +54,7 @@ export function cartItemFromBatch(batch: Batch, quantityKg: number): CartItem {
     productName: batch.product_name,
     variety: batch.variety,
     lotNumber: batch.lot_number,
+    harvestDate: batch.harvest_date,
     qualityClass: batch.quality_class,
     qualityGrade: batch.quality_grade,
     sizeLabel: batch.size_label,

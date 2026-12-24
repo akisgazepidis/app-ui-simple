@@ -17,7 +17,7 @@ import { api } from "../../api/client";
 import { Ionicons } from "@expo/vector-icons";
 import { useCart } from "../../cart/CartContext";
 import { useToast } from "../../components/Toast";
-import { lotLabel } from "../../utils/batchLabels";
+import { harvestLabel } from "../../utils/batchLabels";
 import type { Batch, CatalogSearchItem } from "../../types";
 import { useLanguage } from "../../i18n/LanguageContext";
 import { uiTheme } from "../../theme/uiTheme";
@@ -173,7 +173,7 @@ export default function ProductDetailScreen({
                 >
                   <View style={styles.batchTop}>
                     <Text style={styles.batchTitle}>
-                      {lotLabel(batch, t) || `${t("batch")} #${batch.id}`}
+                      {harvestLabel(batch, t) || `${t("batch")} #${batch.id}`}
                       {batch.variety ? ` • ${batch.variety}` : ""}
                     </Text>
                     <Text style={styles.batchPrice}>

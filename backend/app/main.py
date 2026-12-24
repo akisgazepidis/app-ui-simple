@@ -746,6 +746,28 @@ def _batch_quality(batch) -> str | None:
     return batch.quality_class or batch.quality_grade
 
 
+def _clean_variety(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+def _same_day_harvest(db: Session, farm_id: int, product_name: str, variety: str | None,
+                      harvest_date, exclude: int | None = None) -> Harvest | None:
+    """Decision 24/12: one harvest per product (and variety) per harvest date."""
+    stmt = select(Harvest).where(
+        Harvest.farm_id == farm_id,
+        Harvest.product_name == product_name,
+        func.coalesce(Harvest.variety, "") == (variety or ""),
+        Harvest.harvest_date == harvest_date,
+    )
+    if exclude is not None:
+        stmt = stmt.where(Harvest.id != exclude)
+    return db.execute(stmt.with_for_update()).scalars().first()
+
+
+def _category_key(quality_class, grade, size_label) -> tuple:
+    return (quality_class, grade, (size_label or "").lower())
+
+
 @app.post("/harvests", response_model=HarvestResponse, status_code=status.HTTP_201_CREATED)
 def create_harvest(
     payload: HarvestCreate,
@@ -753,28 +775,33 @@ def create_harvest(
     current_user: User = Depends(get_current_user),
 ):
     """A sorted harvest with its categories: each has its own size, class, kilos and price,
-    and is sold as its own stock. All categories share the harvest's lot number."""
+    and is sold as its own stock. All categories share the harvest's lot number.
+    One harvest per product and variety per date (decision 24/12): saving again for the same
+    date adds to that harvest; a category it already has gets the new kilos added and the new price."""
     product_name = payload.product_name.strip()
+    variety = _clean_variety(payload.variety)
     _farm_for_new_harvest(db, current_user, payload.farm_id, product_name)
 
-    harvest = Harvest(
-        farm_id=payload.farm_id,
-        product_id=payload.product_id,
-        product_name=product_name,
-        variety=payload.variety,
-        harvest_date=payload.harvest_date,
-    )
-    db.add(harvest)
+    harvest = _same_day_harvest(db, payload.farm_id, product_name, variety, payload.harvest_date)
+    existing: list[HarvestBatch] = list(harvest.categories) if harvest else []
+    if harvest is None:
+        harvest = Harvest(
+            farm_id=payload.farm_id,
+            product_id=payload.product_id,
+            product_name=product_name,
+            variety=variety,
+            harvest_date=payload.harvest_date,
+        )
+        db.add(harvest)
 
     seen: set[tuple] = set()
-    prices: list[tuple[str | None, str | None, Decimal]] = []
-    first: HarvestBatch | None = None
+    first: HarvestBatch | None = existing[0] if existing else None
     for category in payload.categories:
         as_batch = BatchCreate(
             farm_id=payload.farm_id,
             product_id=payload.product_id,
             product_name=product_name,
-            variety=payload.variety,
+            variety=variety,
             quality_grade=category.quality_grade,
             quality_class=category.quality_class,
             size_label=category.size_label,
@@ -786,11 +813,21 @@ def create_harvest(
         quality = _resolve_quality(as_batch)
         _check_size_range(product_name, quality)
         grade = quality.get("quality_grade") or category.quality_grade
-        key = (quality["quality_class"], grade, (quality["size_label"] or "").lower())
+        key = _category_key(quality["quality_class"], grade, quality["size_label"])
         if key in seen:
             raise HTTPException(status_code=422, detail="Η ίδια κατηγορία (κλάση και μέγεθος) δόθηκε δύο φορές.")
         seen.add(key)
-        prices.append((quality["quality_class"] or grade, quality["size_label"], category.price_per_kg))
+
+        same = next((b for b in existing
+                     if _category_key(b.quality_class, b.quality_grade, b.size_label) == key), None)
+        if same is not None:
+            same.total_quantity_kg += category.total_quantity_kg
+            same.remaining_quantity_kg += category.total_quantity_kg
+            same.starting_price_per_kg = category.price_per_kg
+            same.packaging_type = payload.packaging_type
+            if same.status == BatchStatus.SOLD_OUT:
+                same.status = BatchStatus.OPEN
+            continue
 
         batch = HarvestBatch(
             **{**as_batch.model_dump(exclude={"min_order_kg"}), **quality},
@@ -805,8 +842,11 @@ def create_harvest(
             batch.season_key, batch.season_label = first.season_key, first.season_label
             batch.lot_number = first.lot_number
         db.add(batch)
+        existing.append(batch)
 
-    _check_price_order(prices)
+    _check_price_order([
+        (_batch_quality(b), b.size_label, b.starting_price_per_kg) for b in existing
+    ])
     db.commit()
     db.refresh(harvest)
     return harvest
@@ -852,6 +892,23 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
         elif batch.status == BatchStatus.SOLD_OUT:
             batch.status = BatchStatus.OPEN
 
+    if "variety" in updates:
+        updates["variety"] = _clean_variety(updates["variety"])
+    harvest = db.get(Harvest, batch.harvest_id) if batch.harvest_id is not None else None
+    siblings: list[HarvestBatch] = []
+    if harvest is not None and ("variety" in updates or "harvest_date" in updates):
+        new_variety = updates.get("variety", harvest.variety)
+        new_date = updates.get("harvest_date", harvest.harvest_date)
+        if (new_variety, new_date) != (harvest.variety, harvest.harvest_date):
+            # Variety and date belong to the whole harvest; another harvest may not have them already.
+            if _same_day_harvest(db, harvest.farm_id, harvest.product_name, new_variety, new_date, exclude=harvest.id):
+                raise HTTPException(409, f"Υπάρχει ήδη σοδειά {harvest.product_name} με συγκομιδή "
+                                         f"{new_date:%d/%m/%Y}. Πρόσθεσε τις κατηγορίες εκεί.")
+            harvest.variety, harvest.harvest_date = new_variety, new_date
+            siblings = [b for b in harvest.categories if b.id != batch.id]
+            for sibling in siblings:
+                sibling.variety, sibling.harvest_date = new_variety, new_date
+
     old_product, old_date = batch.product_name, batch.harvest_date
     for field, value in updates.items():
         setattr(batch, field, value)
@@ -870,6 +927,9 @@ def update_batch(batch_id: int, payload: BatchUpdate, db: Session = Depends(get_
         new_season = season_for(batch.product_name, batch.harvest_date)
         if batch.product_name != old_product or not new_season or new_season[0] != old_key:
             assign_lot(db, batch)
+            for sibling in siblings:
+                sibling.season_key, sibling.season_label = batch.season_key, batch.season_label
+                sibling.lot_number = batch.lot_number
 
     db.commit()
     db.refresh(batch)
@@ -1223,6 +1283,7 @@ def _order_list_item(
         "quality_grade": batch.quality_grade,
         "size_label": batch.size_label,
         "lot_number": batch.lot_number,
+        "harvest_date": batch.harvest_date,
         "pickup_weight_kg": shipment.pickup_weight_kg if shipment else None,
         "ordered_quantity_kg": order.ordered_quantity_kg,
         "returned_kg": shipment.returned_kg if shipment else None,

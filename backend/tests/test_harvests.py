@@ -223,3 +223,44 @@ def test_default_prices_follow_the_quality(api):
     assert float(apples["EXTRA"]) > float(apples["CLASS_I"]) > float(apples["CLASS_II"])
     assert set(prices["Κρεμμύδια"]) == {"CLASS_I", "CLASS_II"}  # onions have no Extra
     assert set(prices["Φασόλια"]) == {"GRADE_A", "GRADE_B", "GRADE_C"}  # no EU standard
+
+
+def test_one_harvest_per_product_per_date(api):
+    """Decision 24/12: saving the same product on the same date adds to that harvest; a category
+    it already has gets the kilos added and the new price. Another date is another harvest."""
+    seller = api.seller()
+    farm_id = _farm(api, seller)
+    first = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "100", "price_per_kg": "1.50"},
+        {"quality_class": "CLASS_I", "size_label": "70–75 mm", "total_quantity_kg": "200", "price_per_kg": "1.00"},
+    ])).json()
+    again = api.c.post("/harvests", headers=api.h(seller), json=_harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "50", "price_per_kg": "1.40"},
+        {"quality_class": "CLASS_II", "size_label": "65–70 mm", "total_quantity_kg": "80", "price_per_kg": "0.50"},
+    ]))
+    assert again.status_code == 201, again.text
+    body = again.json()
+    assert body["id"] == first["id"]
+    cats = {c["quality_class"]: c for c in body["categories"]}
+    assert len(cats) == 3
+    assert cats["EXTRA"]["total_quantity_kg"] == "150.00"
+    assert cats["EXTRA"]["remaining_quantity_kg"] == "150.00"
+    assert cats["EXTRA"]["starting_price_per_kg"] == "1.40"
+    assert len({c["lot_number"] for c in body["categories"]}) == 1
+
+    other_day = _harvest(farm_id, [
+        {"quality_class": "EXTRA", "size_label": "75–80 mm", "total_quantity_kg": "10", "price_per_kg": "1.50"}])
+    other_day["harvest_date"] = "2026-12-01"
+    other = api.c.post("/harvests", headers=api.h(seller), json=other_day).json()
+    assert other["id"] != first["id"]
+
+    # Moving it onto a date that already has a harvest is refused, with a clear message.
+    r = api.c.patch(f"/batches/{other['categories'][0]['id']}", headers=api.h(seller),
+                    json={"harvest_date": date.today().isoformat()})
+    assert r.status_code == 409 and "Υπάρχει ήδη σοδειά" in r.json()["detail"]
+    # Another free date moves the whole harvest.
+    r = api.c.patch(f"/batches/{cats['CLASS_I']['id']}", headers=api.h(seller), json={"harvest_date": "2026-12-02"})
+    assert r.status_code == 200, r.text
+    moved = api.c.get(f"/harvests/{first['id']}").json()
+    assert moved["harvest_date"] == "2026-12-02"
+    assert {c["harvest_date"] for c in moved["categories"]} == {"2026-12-02"}

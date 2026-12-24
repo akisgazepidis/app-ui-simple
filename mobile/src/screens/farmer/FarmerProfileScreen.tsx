@@ -19,7 +19,7 @@ import { useLanguage } from "../../i18n/LanguageContext";
 import type { Batch, Certification, Farm, FarmerProfile, Product } from "../../types";
 import RoleToggle, { type AppMode } from "../../components/RoleToggle";
 import { ProductIcon } from "../../components/ProductIcon";
-import { batchClassText, batchQualityText, lotCategories, sizeInline } from "../../utils/batchLabels";
+import { batchClassText, batchQualityText, harvestGroups, harvestLabel, sizeInline } from "../../utils/batchLabels";
 import { getProductVarieties } from "../../data/earthProductVarieties";
 import { isFarmerSaved, toggleSavedFarmer } from "../buyer/MyFarmersScreen";
 import * as ImagePicker from "expo-image-picker";
@@ -171,7 +171,7 @@ export default function FarmerProfileScreen({
     }
     Alert.alert(product.name, t("chooseLot"), [
       ...lots.map((lot) => ({
-        text: `${batchQualityText(lot, t) || t("batch")}${lot.lot_number ? ` · ${t("lotLabel")} ${lot.lot_number}` : ""} · ${Number(
+        text: `${batchQualityText(lot, t) || t("batch")}${lot.harvest_date ? ` · ${harvestLabel(lot, t)}` : ""} · ${Number(
           lot.remaining_quantity_kg
         )} kg · ${Number(lot.starting_price_per_kg).toFixed(2)} €/kg`,
         onPress: () => onSelectBatch(lot.id),
@@ -1268,9 +1268,19 @@ export default function FarmerProfileScreen({
                             {t("noLotsForProduct")}
                           </Text>
                         ) : null}
-                          {showLots && lotsFor(farm.id, product).length > 0 ? (
+                          {showLots && lotsFor(farm.id, product).length > 0
+                            ? harvestGroups(lotsFor(farm.id, product)).map((harvest) => (
+                            <View key={harvest.key}>
+                            {harvest.harvestDate ? (
+                              <Text style={styles.harvestTitle}>
+                                {harvestLabel({ harvest_date: harvest.harvestDate }, t)}
+                              </Text>
+                            ) : null}
                             <View style={styles.gradeRow}>
-                              {lotCategories(lotsFor(farm.id, product)).map(({ key, lots }) => {
+                              {harvest.lots.map((lot) => {
+                                // One box per category of this harvest, with its own price and kilos.
+                                const key = lot.id;
+                                const lots = [lot];
                                 const label = batchQualityText(lots[0], t) || t("batch");
                                 const qualityLine = batchClassText(lots[0], t) || t("batch");
                                 const sizeLine = sizeInline(lots[0].size_label, t);
@@ -1324,7 +1334,9 @@ export default function FarmerProfileScreen({
                                 );
                               })}
                             </View>
-                          ) : null}
+                            </View>
+                          ))
+                          : null}
                       </View>
 
                       {isOwner ? (
@@ -2057,6 +2069,12 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
+  },
+  harvestTitle: {
+    marginTop: 10,
+    fontSize: 13,
+    fontWeight: "700",
+    color: uiTheme.colors.muted,
   },
   gradeRow: {
     flexDirection: "row",
