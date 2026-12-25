@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Animated, Easing, Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import Svg, { Circle, Path } from "react-native-svg";
 import { Text } from "./FixedText";
 import { INTRO_BG } from "./IntroSplash";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -12,28 +12,47 @@ import { useLanguage } from "../i18n/LanguageContext";
  */
 
 const CART_SIZE = 170;
-// Produce piled in the basket: [emoji, x, y, size, tilt] relative to the cart icon box.
+// Produce piled in the basket: [emoji, centre x, top, size, tilt] in the cart icon box.
+// The thin cart's basket spans about x 42-148 and y 42-96 of the 170 box.
 const LOAD: [string, number, number, number, string][] = [
-  ["🍉", 52, 14, 44, "-12deg"],
-  ["🍊", 92, 6, 38, "10deg"],
-  ["🍇", 124, 18, 36, "-6deg"],
-  ["🥕", 70, -12, 36, "25deg"],
-  ["🍎", 108, -16, 34, "-10deg"],
-  ["🥦", 40, -10, 34, "8deg"],
-  ["🍋", 140, -4, 30, "15deg"],
-  ["🍅", 86, -34, 32, "0deg"],
-  ["🍑", 58, -38, 28, "-18deg"],
-  ["🌽", 124, -36, 30, "30deg"],
+  ["🍉", 64, 52, 38, "-12deg"],
+  ["🍊", 98, 54, 34, "10deg"],
+  ["🍇", 130, 52, 34, "-6deg"],
+  ["🥦", 56, 28, 32, "8deg"],
+  ["🍎", 86, 30, 32, "-10deg"],
+  ["🥕", 114, 26, 32, "25deg"],
+  ["🍋", 140, 32, 28, "15deg"],
+  ["🍅", 72, 6, 30, "0deg"],
+  ["🍑", 102, 4, 28, "-18deg"],
+  ["🌽", 128, 6, 28, "30deg"],
 ];
 const LINES = 7;
-const ENTER_MS = 900;
-const RACE_MS = 1100;
+// Long enough to follow with the eye.
+const ENTER_MS = 1500;
+const HOLD_MS = 900;
+const RACE_MS = 1900;
+const END_MS = 500;
 
 type Props = {
   /** null hides it. */
   total: number | null;
   onFinish: () => void;
 };
+
+const CART_COLOR = "#2f7d32";
+
+/** The cart drawn with thin lines (the icon fonts only come with thick ones). */
+function ThinCart() {
+  const line = { fill: "none", stroke: CART_COLOR, strokeWidth: 14, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+  return (
+    <Svg width={CART_SIZE} height={CART_SIZE} viewBox="0 0 512 512" style={styles.cartIcon}>
+      <Path d="M48 80h64l48 272h256" {...line} />
+      <Path d="M160 288h249.44a8 8 0 007.85-6.43l28.8-144a8 8 0 00-7.85-9.57H128" {...line} />
+      <Circle cx={176} cy={416} r={20} {...line} />
+      <Circle cx={400} cy={416} r={20} {...line} />
+    </Svg>
+  );
+}
 
 export default function PurchaseSuccess({ total, onFinish }: Props) {
   const { width, height } = useWindowDimensions();
@@ -44,6 +63,7 @@ export default function PurchaseSuccess({ total, onFinish }: Props) {
   const race = useRef(new Animated.Value(0)).current; // 0 → 1: speeds off to the right
   const bump = useRef(new Animated.Value(0)).current; // rattle of the wheels
   const title = useRef(new Animated.Value(0)).current;
+  const glow = useRef(new Animated.Value(0)).current; // the sign-in intro's light in the middle
   const doneRef = useRef(false);
 
   const lines = useMemo(
@@ -62,6 +82,7 @@ export default function PurchaseSuccess({ total, onFinish }: Props) {
     enter.setValue(0);
     race.setValue(0);
     title.setValue(0);
+    glow.setValue(0);
 
     const rattle = Animated.loop(
       Animated.sequence([
@@ -74,12 +95,13 @@ export default function PurchaseSuccess({ total, onFinish }: Props) {
     const anim = Animated.sequence([
       Animated.parallel([
         Animated.timing(enter, { toValue: 1, duration: ENTER_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(title, { toValue: 1, duration: 500, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(title, { toValue: 1, duration: 600, delay: 300, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 1, duration: 900, easing: Easing.out(Easing.quad), useNativeDriver: true }),
       ]),
-      Animated.delay(250),
+      Animated.delay(HOLD_MS),
       // Accelerates: slow at first, then gone.
       Animated.timing(race, { toValue: 1, duration: RACE_MS, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-      Animated.delay(350),
+      Animated.delay(END_MS),
     ]);
     anim.start(({ finished }) => {
       if (finished) finish();
@@ -98,6 +120,8 @@ export default function PurchaseSuccess({ total, onFinish }: Props) {
 
   if (!visible) return null;
 
+  const glowSize = Math.min(width, height) * 0.9;
+
   const start = -width / 2 - CART_SIZE;
   const end = width / 2 + CART_SIZE * 1.5;
   const translateX = Animated.add(
@@ -115,6 +139,18 @@ export default function PurchaseSuccess({ total, onFinish }: Props) {
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={finish}>
       <Pressable style={styles.root} onPress={finish} accessibilityRole="button" accessibilityLabel={t("purchaseDone")}>
+        <Animated.View
+          style={[
+            styles.glow,
+            {
+              width: glowSize,
+              height: glowSize,
+              borderRadius: glowSize / 2,
+              opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0, 0.75] }),
+              transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
+            },
+          ]}
+        />
         <Animated.View
           style={[
             styles.titleBox,
@@ -139,12 +175,12 @@ export default function PurchaseSuccess({ total, onFinish }: Props) {
           {LOAD.map(([emoji, x, y, size, tilt], i) => (
             <Text
               key={i}
-              style={[styles.produce, { left: x - size / 2, top: y + 18, fontSize: size, lineHeight: size * 1.2, transform: [{ rotate: tilt }] }]}
+              style={[styles.produce, { left: x - size / 2, top: y, fontSize: size, lineHeight: size * 1.2, transform: [{ rotate: tilt }] }]}
             >
               {emoji}
             </Text>
           ))}
-          <MaterialCommunityIcons name="cart" size={CART_SIZE} color="#2f7d32" style={styles.cartIcon} />
+          <ThinCart />
         </Animated.View>
       </Pressable>
     </Modal>
@@ -157,6 +193,10 @@ const styles = StyleSheet.create({
     backgroundColor: INTRO_BG,
     alignItems: "center",
     justifyContent: "center",
+  },
+  glow: {
+    position: "absolute",
+    backgroundColor: "#FFFBEA",
   },
   titleBox: {
     position: "absolute",
@@ -204,8 +244,8 @@ const styles = StyleSheet.create({
   },
   line: {
     position: "absolute",
-    height: 5,
-    borderRadius: 3,
+    height: 3,
+    borderRadius: 2,
     backgroundColor: "#8bbf6a",
   },
 });
