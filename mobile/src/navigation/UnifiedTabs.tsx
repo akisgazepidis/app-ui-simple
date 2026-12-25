@@ -18,6 +18,7 @@ import SearchScreen from "../screens/buyer/SearchScreen";
 import type { Batch, CatalogSearchItem, Farm, Product, User } from "../types";
 import type { EarthCategory } from "../data/earthProductCategories";
 import { useLanguage } from "../i18n/LanguageContext";
+import { api } from "../api/client";
 import { uiTheme } from "../theme/uiTheme";
 
 type ScreenKey = TabKey;
@@ -80,6 +81,24 @@ export default function UnifiedTabs({
   // Buyer or farmer: each mode has its own tabs. Only farmers can switch.
   const [savedMode, setModeState] = useState<AppMode>("buyer");
   const mode: AppMode = user.farmer_enabled ? savedMode : "buyer";
+
+  // Red counter on the farmer's Sales tab: sales still to take to the courier.
+  const [salesToHandOver, setSalesToHandOver] = useState(0);
+  const countSales = useCallback((sales: { dropoff_deadline?: string | null }[]) => {
+    setSalesToHandOver(sales.filter((sale) => !!sale.dropoff_deadline).length);
+  }, []);
+  useEffect(() => {
+    if (!user.farmer_enabled) return;
+    let alive = true;
+    const refresh = () =>
+      api.getMySales().then((sales) => alive && countSales(sales)).catch(() => {});
+    void refresh();
+    const timer = setInterval(refresh, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [user.farmer_enabled, activeScreen, countSales]);
   const modeRef = useRef<AppMode>("buyer");
   // Tabs that just appeared; each stops sparkling once the user opens it.
   const [sparkleTabs, setSparkleTabs] = useState<TabKey[]>([]);
@@ -317,6 +336,7 @@ export default function UnifiedTabs({
           <OrdersScreen
             perspective="farmer"
             userId={user.id}
+            onSalesLoaded={countSales}
             onOpenVerification={onOpenVerification}
           />
         ) : null}
@@ -328,6 +348,7 @@ export default function UnifiedTabs({
           activeTab={activeScreen}
           onSelectTab={handleSelectTab}
           sparkleTabs={sparkleTabs}
+          badges={{ sales: salesToHandOver }}
         />
       ) : null}
     </View>

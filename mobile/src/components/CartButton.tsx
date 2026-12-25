@@ -1,7 +1,7 @@
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Text } from "./FixedText";
+import CountBadge from "./CountBadge";
 import { useCart } from "../cart/CartContext";
 import { useLanguage } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
@@ -21,11 +21,7 @@ export default function CartButton({ onPress }: { onPress: () => void }) {
       hitSlop={8}
     >
       <Ionicons name="cart-outline" size={21} color={uiTheme.colors.primary} />
-      {count > 0 ? (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
-        </View>
-      ) : null}
+      <CountBadge count={count} />
     </Pressable>
   );
 }
@@ -38,24 +34,5 @@ const styles = StyleSheet.create({
     backgroundColor: uiTheme.colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
-  },
-  badge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
-    backgroundColor: "#dc2626",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: uiTheme.colors.background,
-  },
-  badgeText: {
-    color: "#ffffff",
-    fontSize: 11,
-    fontWeight: "800",
   },
 });

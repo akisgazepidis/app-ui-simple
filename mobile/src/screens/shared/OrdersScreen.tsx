@@ -32,11 +32,13 @@ interface OrdersScreenProps {
   userId: number;
   /** Farmer: open the verification screen. */
   onOpenVerification?: () => void;
+  /** Farmer: the sales just loaded (keeps the tab's counter in step). */
+  onSalesLoaded?: (sales: FarmerSale[]) => void;
 }
 
 const promptedKey = (userId: number) => `verifyPrompted:${userId}`;
 
-export default function OrdersScreen({ perspective, userId, onOpenVerification }: OrdersScreenProps) {
+export default function OrdersScreen({ perspective, userId, onOpenVerification, onSalesLoaded }: OrdersScreenProps) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
   const isFarmer = perspective === "farmer";
@@ -110,6 +112,7 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
         const sale = sales.find((item) => item.id === pickupSaleId);
         if (sale && !sale.pickup_url) {
           setOrders(sales);
+          onSalesLoaded?.(sales);
           setPickupSale(null);
           Alert.alert(t("success"), t("courierPickedUp"));
         }
@@ -119,7 +122,7 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
     }, 3000);
 
     return () => clearInterval(timer);
-  }, [pickupSaleId, t]);
+  }, [pickupSaleId, t, onSalesLoaded]);
 
   const handleDeliveryScanned = async (code: string) => {
     try {
@@ -178,6 +181,7 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
             api.getVerification().catch(() => null),
           ]);
           setOrders(sales);
+          onSalesLoaded?.(sales);
           setVerification(info);
         } else {
           setOrders(await api.getMyOrders());
@@ -192,7 +196,7 @@ export default function OrdersScreen({ perspective, userId, onOpenVerification }
         setRefreshing(false);
       }
     },
-    [isFarmer, t]
+    [isFarmer, t, onSalesLoaded]
   );
 
   useEffect(() => {

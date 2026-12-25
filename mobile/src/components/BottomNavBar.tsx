@@ -13,6 +13,7 @@ import {
 } from "../i18n/LanguageContext";
 import { uiTheme } from "../theme/uiTheme";
 import SparkleBadge from "./SparkleBadge";
+import CountBadge from "./CountBadge";
 import type { AppMode } from "./RoleToggle";
 
 export type TabKey =
@@ -30,6 +31,8 @@ interface BottomNavBarProps {
   onSelectTab: (tab: TabKey) => void;
   /** Newly unlocked tabs that should sparkle until opened. */
   sparkleTabs?: TabKey[];
+  /** Red counters on tabs, e.g. the farmer's orders still to hand over. */
+  badges?: Partial<Record<TabKey, number>>;
 }
 
 interface TabItem {
@@ -104,6 +107,7 @@ export default function BottomNavBar({
   activeTab,
   onSelectTab,
   sparkleTabs = [],
+  badges = {},
 }: BottomNavBarProps) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -129,13 +133,16 @@ export default function BottomNavBar({
             onPress={() => onSelectTab(tab.key)}
             accessibilityRole="button"
             accessibilityState={{ selected: focused }}
-            accessibilityLabel={label}
+            accessibilityLabel={badges[tab.key] ? `${label}: ${badges[tab.key]}` : label}
           >
-            {sparkleTabs.includes(tab.key) ? (
-              <SparkleBadge>{tab.renderIcon(focused)}</SparkleBadge>
-            ) : (
-              tab.renderIcon(focused)
-            )}
+            <View>
+              {sparkleTabs.includes(tab.key) ? (
+                <SparkleBadge>{tab.renderIcon(focused)}</SparkleBadge>
+              ) : (
+                tab.renderIcon(focused)
+              )}
+              <CountBadge count={badges[tab.key] ?? 0} style={styles.tabBadge} />
+            </View>
             <Text
               style={[styles.label, focused && styles.labelActive]}
               numberOfLines={1}
@@ -177,6 +184,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 3,
     paddingVertical: 2,
+  },
+  tabBadge: {
+    top: -2,
+    right: -8,
   },
   label: {
     fontSize: 13,
