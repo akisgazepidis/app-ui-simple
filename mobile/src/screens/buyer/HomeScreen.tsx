@@ -10,6 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import FarmerStars from "../../components/FarmerStars";
 import { formatDate } from "../../utils/date";
 import { Text } from "../../components/FixedText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -485,12 +486,10 @@ export default function BuyerCatalogScreen({
                       <Text style={styles.suggestionFarmer} numberOfLines={1}>
                         {suggestion.farmer_name}
                       </Text>
-                        <Text
-                          style={[styles.suggestionMeta, styles.farmerRegion]}
-                          numberOfLines={1}
-                        >
-                          {suggestion.region}
-                        </Text>
+                      <FarmerStars
+                        average={suggestion.farmer_rating_average}
+                        count={suggestion.farmer_rating_count}
+                      />
                     </View>
                   </Pressable>
 
@@ -702,9 +701,6 @@ const styles = StyleSheet.create({
     lineHeight: 70,
     textAlign: "center",
     textAlignVertical: "center",
-  },
-  farmerRegion: {
-    fontSize: 12,
   },
   suggestionBottomBlock: {
     gap: 2,

@@ -179,6 +179,9 @@ class CatalogSearchItem(BaseModel):
     farmer_name: str
     farmer_avatar_url: str | None = None
     farmer_cover_url: str | None = None
+    # The farmer's star rating, shown on the farmer cards instead of the place.
+    farmer_rating_average: float | None = None
+    farmer_rating_count: int = 0
     farm_id: int
     farm_name: str
     region: str

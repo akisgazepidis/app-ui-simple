@@ -1,6 +1,5 @@
 import { buyableKg } from "../../utils/purchaseRules";
 import React, { useEffect, useMemo, useState } from "react";
-import { placeLabel } from "../../data/greeceMunicipalities";
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import FarmerStars from "../../components/FarmerStars";
 import { formatDate } from "../../utils/date";
 import { Text } from "../../components/FixedText";
 import { Ionicons } from "@expo/vector-icons";
@@ -58,7 +58,8 @@ interface FarmerResult {
   farmId: number;
   name: string;
   coverUrl?: string | null;
-  region: string;
+  ratingAverage?: number | null;
+  ratingCount?: number;
   products: string[];
   verified: boolean;
   cooperative: boolean;
@@ -224,7 +225,8 @@ export default function CategoryHarvestsScreen({
           farmId: item.farm_id,
           name: item.farmer_name,
           coverUrl: item.farmer_cover_url,
-          region: placeLabel(item.region, item.municipality),
+          ratingAverage: item.farmer_rating_average,
+          ratingCount: item.farmer_rating_count,
           products: [item.product_name],
           verified: !!item.farmer_verified,
           cooperative: item.farmer_seller_type === "COOPERATIVE",
@@ -440,9 +442,7 @@ export default function CategoryHarvestsScreen({
                         {farmer.cooperative ? <CooperativeBadge compact /> : null}
                         {farmer.verified ? <VerifiedBadge compact /> : null}
                       </View>
-                      <Text style={styles.gridMeta} numberOfLines={1}>
-                        {farmer.region}
-                      </Text>
+                      <FarmerStars average={farmer.ratingAverage} count={farmer.ratingCount} />
                       <View style={styles.gridProducts}>
                         {farmer.products.map((product) => (
                           <ProductIcon

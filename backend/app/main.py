@@ -1740,9 +1740,20 @@ def search_catalog(
         stmt = stmt.where(Product.certifications.any(certification))
 
     rows = db.execute(stmt).all()
+    farmer_ids = {user.id for _p, _f, user in rows}
+    ratings = {
+        farmer_id: (round(float(average), 2), count)
+        for farmer_id, average, count in db.execute(
+            select(FarmerRating.farmer_id, func.avg(FarmerRating.stars), func.count(FarmerRating.id))
+            .where(FarmerRating.farmer_id.in_(farmer_ids))
+            .group_by(FarmerRating.farmer_id)
+        ).all()
+    } if farmer_ids else {}
     return [
         CatalogSearchItem(
             farmer_id=user.id,
+            farmer_rating_average=ratings.get(user.id, (None, 0))[0],
+            farmer_rating_count=ratings.get(user.id, (None, 0))[1],
             farmer_verified=user.is_verified,
             farmer_seller_type=user.seller_type,
             farmer_name=user.seller_name,

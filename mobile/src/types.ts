@@ -81,6 +81,8 @@ export interface CatalogSearchItem {
   farmer_name: string;
   farmer_avatar_url?: string | null;
   farmer_cover_url?: string | null;
+  farmer_rating_average?: number | null;
+  farmer_rating_count?: number;
   farm_id: number;
   farm_name: string;
   region: string;
