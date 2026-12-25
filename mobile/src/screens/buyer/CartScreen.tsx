@@ -13,6 +13,7 @@ import { Text, TextInput } from "../../components/FixedText";
 import { ProductIcon } from "../../components/ProductIcon";
 import PriceBreakdown from "../../components/PriceBreakdown";
 import CheckoutModal, { type CheckoutItem } from "../../components/CheckoutModal";
+import PurchaseSuccess from "../../components/PurchaseSuccess";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import GreekRegionalUnitDropdown from "../../components/GreekRegionalUnitDropdown";
 import { api, type DeliveryArea, type DeliveryDetails } from "../../api/client";
@@ -64,6 +65,8 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
 
   const [refreshing, setRefreshing] = useState(true);
   const [checkout, setCheckout] = useState<CheckoutItem | null>(null);
+  /** Total of the purchase just made: shows the full-screen cart animation. */
+  const [doneTotal, setDoneTotal] = useState<number | null>(null);
   // What the user is typing, per lot (the cart keeps the parsed number).
   const [drafts, setDrafts] = useState<Record<number, string>>({});
 
@@ -236,9 +239,8 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
       const total = orders.reduce((sum, order) => sum + Number(order.total_amount), 0);
       setCheckout(null);
       clear();
-      Alert.alert(t("success"), `${t("purchaseSuccess")} ${total.toFixed(2)} €`, [
-        { text: t("ok"), onPress: onPurchaseSuccess },
-      ]);
+      // Let the checkout window finish closing before the next one opens (iOS).
+      setTimeout(() => setDoneTotal(total), 350);
     } catch (err: any) {
       Alert.alert(t("error"), err?.message || t("purchaseFailed"));
       // Show what changed (e.g. someone bought the last kilos).
@@ -246,9 +248,20 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
     }
   };
 
+  const purchaseDone = (
+    <PurchaseSuccess
+      total={doneTotal}
+      onFinish={() => {
+        setDoneTotal(null);
+        onPurchaseSuccess();
+      }}
+    />
+  );
+
   if (items.length === 0) {
     return (
       <View style={[styles.container, styles.empty]}>
+        {purchaseDone}
         <Ionicons name="cart-outline" size={56} color={uiTheme.colors.muted} />
         <Text style={styles.emptyTitle}>{t("cartEmpty")}</Text>
         <Text style={styles.emptyHint}>{t("cartEmptyHint")}</Text>
@@ -379,6 +392,7 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
         onClose={() => setCheckout(null)}
         onConfirm={placeOrders}
       />
+      {purchaseDone}
     </View>
   );
 }
