@@ -34,8 +34,7 @@ const RACE_MS = 1900;
 const END_MS = 500;
 
 type Props = {
-  /** null hides it. */
-  total: number | null;
+  visible: boolean;
   onFinish: () => void;
 };
 
@@ -54,10 +53,9 @@ function ThinCart() {
   );
 }
 
-export default function PurchaseSuccess({ total, onFinish }: Props) {
+export default function PurchaseSuccess({ visible, onFinish }: Props) {
   const { width, height } = useWindowDimensions();
   const { t } = useLanguage();
-  const visible = total != null;
 
   const enter = useRef(new Animated.Value(0)).current; // 0 → 1: rolls in to the middle
   const race = useRef(new Animated.Value(0)).current; // 0 → 1: speeds off to the right
@@ -158,7 +156,6 @@ export default function PurchaseSuccess({ total, onFinish }: Props) {
           ]}
         >
           <Text style={styles.title}>{t("purchaseDone")}</Text>
-          {total != null ? <Text style={styles.total}>{total.toFixed(2)} €</Text> : null}
           <Text style={styles.subtitle}>{t("purchaseDoneHint")}</Text>
         </Animated.View>
 
@@ -210,11 +207,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#1f2a1c",
     textAlign: "center",
-  },
-  total: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: "#2f7d32",
   },
   subtitle: {
     fontSize: 15,

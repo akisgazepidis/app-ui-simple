@@ -65,8 +65,8 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
 
   const [refreshing, setRefreshing] = useState(true);
   const [checkout, setCheckout] = useState<CheckoutItem | null>(null);
-  /** Total of the purchase just made: shows the full-screen cart animation. */
-  const [doneTotal, setDoneTotal] = useState<number | null>(null);
+  /** A purchase was just made: shows the full-screen cart animation. */
+  const [purchased, setPurchased] = useState(false);
   // What the user is typing, per lot (the cart keeps the parsed number).
   const [drafts, setDrafts] = useState<Record<number, string>>({});
 
@@ -232,15 +232,14 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
 
   const placeOrders = async (delivery: DeliveryDetails) => {
     try {
-      const orders = await api.checkoutCart({
+      await api.checkoutCart({
         items: items.map((item) => ({ batch_id: item.batchId, quantity_kg: item.quantityKg })),
         delivery,
       });
-      const total = orders.reduce((sum, order) => sum + Number(order.total_amount), 0);
       setCheckout(null);
       clear();
       // Let the checkout window finish closing before the next one opens (iOS).
-      setTimeout(() => setDoneTotal(total), 350);
+      setTimeout(() => setPurchased(true), 350);
     } catch (err: any) {
       Alert.alert(t("error"), err?.message || t("purchaseFailed"));
       // Show what changed (e.g. someone bought the last kilos).
@@ -250,9 +249,9 @@ export default function CartScreen({ onPurchaseSuccess, onBrowse }: Props) {
 
   const purchaseDone = (
     <PurchaseSuccess
-      total={doneTotal}
+      visible={purchased}
       onFinish={() => {
-        setDoneTotal(null);
+        setPurchased(false);
         onPurchaseSuccess();
       }}
     />
